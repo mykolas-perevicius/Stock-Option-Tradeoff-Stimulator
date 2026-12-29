@@ -61,6 +61,9 @@ async function signIn(context) {
   await context.addInitScript((value) => localStorage.setItem('sb-smoke-test-auth-token', value), JSON.stringify(session));
 }
 
+const newYorkDay = (time) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' }).format(time);
+const dayFromToday = (n) => isoDay(new Date(Date.parse(newYorkDay(Date.now())) + n * 86_400_000));
+
 /** Answer the backend's endpoints, and refuse everything else off the page. */
 async function mockNetwork(context, market) {
   await context.route((url) => url.origin !== new URL(base).origin, (route) => {
@@ -86,7 +89,7 @@ for (const [name, viewport] of Object.entries({
   phone: { width: 390, height: 844 },
 })) {
   const market = { price: 180, bars, down: false, saves: [] };
-  const context = await browser.newContext({ viewport, acceptDownloads: true });
+  const context = await browser.newContext({ viewport, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
   await mockNetwork(context, market);
   context.setDefaultTimeout(10_000);
   const page = await context.newPage();
@@ -362,8 +365,7 @@ for (const [name, viewport] of Object.entries({
       localStorage.setItem('trade:damaged', 'null');
       return trade.openedAt + 30 * 86_400_000;
     });
-    const newYorkDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' }).format(expiry);
-    const { close } = bars.filter((bar) => bar.date.slice(0, 10) <= newYorkDay).at(-1);
+    const { close } = bars.filter((bar) => bar.date.slice(0, 10) <= newYorkDay(expiry)).at(-1);
     const profit = Math.round((Math.round(Math.max(0, close - 180) * 100) / 100 - 3.79) * 2600);
     const settled = `${profit < 0 ? '-' : '+'}$${Math.abs(profit).toLocaleString('en-US')}`;
     await open(PARAMS);
@@ -387,6 +389,55 @@ for (const [name, viewport] of Object.entries({
     await card.waitFor({ state: 'detached' });
     check(await page.getByRole('listitem', { name: 'MSFT $180 call trade' }).count() === 1, 'trades: remove took another trade too');
     check(await page.evaluate(() => localStorage.getItem('trade:damaged')) === 'null', 'trades: the damaged entry was changed');
+  });
+
+  await part('price target', async () => {
+    const panel = page.getByRole('tabpanel');
+    const says = async (...expected) => {
+      const text = await panel.innerText();
+      for (const words of expected) check(text.includes(words), `target: doesn't say "${words}": ${text}`);
+    };
+    await open(`${PARAMS}&sym=AAPL`);
+    await page.getByRole('tab', { name: 'Price Target' }).click();
+    await panel.getByText('Enter a price to see both sides').waitFor();
+
+    // On the expiry day the $180 call is worth $10 at $190: (10 - 3.79) x 2,600.
+    // Break-even is 180 + 3.79. The two sides meet at 467,854 / 2,542.857.
+    await page.getByLabel('AAPL reaches $').fill('190');
+    await panel.getByText('The option does better by $15,289.').waitFor();
+    await says('the option makes $16,146', 'the stock makes $857', 'above $183.79', 'above $183.99 or below $2.56', '+8.6% in 30 days');
+    await checkPage('Price Target');
+    await shoot('target');
+
+    // Ten days from now, with 20 left, it is worth $8.0058 at $185.
+    await page.getByLabel('AAPL reaches $').fill('185');
+    await page.getByLabel('By this date').fill(dayFromToday(10));
+    await panel.getByText('the option makes $10,961').waitFor();
+    await says('the stock makes $571', '$8.01', 'modelled');
+
+    await button('Copy link to this target').click();
+    await panel.getByText('Link copied').waitFor();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    await page.goto(link);
+    await panel.getByText('the option makes $10,961').waitFor();
+    check(!(await panel.innerText()).includes('This link was made'), 'target: a link made today talks about another day');
+    const top = await page.getByRole('tablist').evaluate((el) => el.getBoundingClientRect().top);
+    check(Math.abs(top) < viewport.height, 'target: a link with a target opens somewhere else on the page');
+    await page.goto(link.replace(/on=[\d-]+/, 'on=2026-01-15'));
+    await panel.getByText('This link was made on Jan 15, 2026').waitFor();
+    await says('the option makes $10,961');
+
+    // A date after the expiry needs a longer option.
+    await page.getByLabel('By this date').fill(dayFromToday(40));
+    await panel.getByText('The option expires on').waitFor();
+    await button(/Make the option expire on/).click();
+    check(await page.getByLabel('Days to Expiry').inputValue() === '40', 'target: the expiry does not follow the date');
+    await panel.getByText(/The (option|stock) does better/).waitFor();
+
+    await button('TSLA').click();
+    await panel.getByText('Enter a price to see both sides').waitFor();
+    await page.getByLabel('TSLA reaches $').fill('-4');
+    await panel.getByText('Enter a price between').waitFor();
   });
 
   await part('replay', async () => {

@@ -50,6 +50,7 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     ScenarioPanel.jsx        # What-if analysis
     MultiStrikePanel.jsx     # Multi-strike comparison
     TrackTradeBar.jsx        # "Track this trade" button
+    PriceTargetPanel.jsx     # Price Target tab: both sides at a price on a day
     ReplayPanel.jsx          # Replay History tab: a setup followed over past prices
     Outcome.jsx              # A profit in dollars and percent
     TradesPanel.jsx          # My Trades tab: paper trades valued with live quotes
@@ -74,6 +75,7 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     localStore.js            # Safe lists in localStorage, one key per item
     localSetups.js           # Saved setups in localStorage (no account needed)
     paperTrades.js           # Paper trade storage, valuation and settlement
+    priceTarget.js           # Value at a price on a day, break-even, where one side leads
     replay.js                # Replays: real closes, modelled option, no hindsight
     marketDate.js            # Calendar dates in New York
     position.js              # Position sizing, profit when bought or sold

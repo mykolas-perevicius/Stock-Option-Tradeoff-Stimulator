@@ -2,6 +2,7 @@
  * Export utilities for charts, data, and reports
  */
 import { formatGreek } from './greeks';
+import { marketDate } from './marketDate';
 
 /**
  * Export chart as PNG image
@@ -204,6 +205,11 @@ export function generateShareableURL(params) {
   if (params.stockPosition === 'short') out.set('sp', 'short');
   if (params.optionPosition === 'short') out.set('op', 'short');
   if (Number.isFinite(params.userExpectedMove)) put('uem', params.userExpectedMove);
+  if (Number.isFinite(params.targetPrice)) {
+    put('tp', params.targetPrice);
+    put('td', params.targetDays); // from today, like the days to expiry
+    out.set('on', marketDate(Date.now()));
+  }
   out.set('v', '2');
 
   return `${window.location.origin}${window.location.pathname}?${out.toString()}`;
@@ -237,6 +243,11 @@ export function parseURLParams() {
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   const pickClamped = (key, fallback, lo, hi) => clamp(pickFinite(key, fallback), lo, hi);
 
+  const pickDate = (key) => {
+    const raw = urlParams.get(key) ?? '';
+    return /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw)) ? raw : null;
+  };
+
   return {
     currentPrice: pickClamped('s', 100, 0.01, 1_000_000),
     strikePrice: pickClamped('k', 105, 0.01, 1_000_000),
@@ -258,6 +269,13 @@ export function parseURLParams() {
           const v = pickFinite('uem', null);
           return v == null ? null : clamp(v, 0, 200);
         })()
+      : null,
+    target: pickFinite('tp', 0) > 0
+      ? {
+          price: pickClamped('tp', null, 0.01, 1_000_000),
+          days: urlParams.has('td') ? Math.round(pickClamped('td', 30, 1, 3650)) : null,
+          sharedOn: pickDate('on'),
+        }
       : null,
   };
 }

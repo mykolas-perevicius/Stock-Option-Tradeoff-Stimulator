@@ -27,6 +27,7 @@ import VolatilityControls from './components/VolatilityControls';
 const TimeDecayChart = lazy(() => import('./components/TimeDecayChart'));
 const ScenarioPanel = lazy(() => import('./components/ScenarioPanel'));
 const MultiStrikePanel = lazy(() => import('./components/MultiStrikePanel'));
+const PriceTargetPanel = lazy(() => import('./components/PriceTargetPanel'));
 const ReplayPanel = lazy(() => import('./components/ReplayPanel'));
 const TradesPanel = lazy(() => import('./components/TradesPanel'));
 const AIInterpretation = lazy(() => import('./components/AIInterpretation'));
@@ -52,6 +53,8 @@ import { presets, getPresetById } from './data/presets';
 import { fetchQuote, fetchIV, getEstimatedIV, getStoredProvider, getStoredApiKeys } from './api/stockQuote';
 import { loadApiKeys as loadAIApiKeys } from './api/aiApi';
 import { yfinanceProvider } from './api/providers/yfinance';
+
+const NO_TARGET = { price: null, days: null };
 
 export default function App() {
   // Auth
@@ -87,6 +90,9 @@ export default function App() {
 
   // User's expected move prediction (null = use market IV-implied move)
   const [userExpectedMove, setUserExpectedMove] = useState(null);
+
+  // "I think it reaches this price by this day", counted in days from today
+  const [target, setTarget] = useState(NO_TARGET);
 
   // API Provider state
   const [selectedProvider, setSelectedProvider] = useState(() => getStoredProvider());
@@ -327,6 +333,11 @@ export default function App() {
     setIsLoading(false);
   }, []);
 
+  const openTab = useCallback((id) => {
+    setActiveTab(id);
+    tabsRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
+
   // Put a saved setup on screen
   const applyState = useCallback((state) => {
     cancelPendingQuote();
@@ -341,6 +352,7 @@ export default function App() {
     setUserExpectedMove(state.userExpectedMove);
     setStockPosition(state.stockPosition);
     setOptionPosition(state.optionPosition);
+    setTarget(NO_TARGET);
     if (state.axisSettings) {
       setMinPrice(state.axisSettings.minPrice);
       setMaxPrice(state.axisSettings.maxPrice);
@@ -365,7 +377,7 @@ export default function App() {
 
     const urlParams = parseURLParams();
     if (urlParams) {
-      const { impliedVol, ...setup } = urlParams;
+      const { impliedVol, target: linkedTarget, ...setup } = urlParams;
       linkedSetupRef.current = {
         ...setup,
         marketIV: impliedVol,
@@ -373,6 +385,10 @@ export default function App() {
         axisSettings: null,
       };
       applyState(linkedSetupRef.current);
+      if (linkedTarget) {
+        setTarget(linkedTarget);
+        openTab('target');
+      }
     } else {
       // Load default quote on mount
       handleLoadQuote('AAPL');
@@ -539,11 +555,18 @@ export default function App() {
       setIsCall(preset.params.isCall);
       setStockPosition('long'); // every preset describes buying
       setOptionPosition('long');
+      setTarget(NO_TARGET);
       setSymbol('');
       setLastUpdated(null);
       setQuoteStatus('manual');
     }
   }, [cancelPendingQuote]);
+
+  // A price target for one stock means nothing for another.
+  const handleSymbolChange = useCallback((sym) => {
+    if (sym !== symbol) setTarget(NO_TARGET);
+    setSymbol(sym);
+  }, [symbol]);
 
   // A typed price is not the quote any more. The price box also reports back
   // unchanged values, when it loses focus.
@@ -583,10 +606,7 @@ export default function App() {
     tabs[(tabs.indexOf(document.activeElement) + step + tabs.length) % tabs.length].focus();
   };
 
-  const handleOpenTrades = useCallback(() => {
-    setActiveTab('trades');
-    tabsRef.current?.scrollIntoView({ block: 'start' });
-  }, []);
+  const handleOpenTrades = useCallback(() => openTab('trades'), [openTab]);
 
   const handleOpenTrade = useCallback((trade) => {
     applyState({
@@ -658,8 +678,19 @@ export default function App() {
       stockPosition,
       optionPosition,
       userExpectedMove,
+      targetPrice: target.price,
+      targetDays: target.days ?? daysToExpiry,
     });
-  }, [currentPrice, strikePrice, daysToExpiry, marketIV, riskFreeRate, investmentAmount, isCall, symbol, stockPosition, optionPosition, userExpectedMove]);
+  }, [currentPrice, strikePrice, daysToExpiry, marketIV, riskFreeRate, investmentAmount, isCall, symbol, stockPosition, optionPosition, userExpectedMove, target]);
+
+  // The same object until a number changes: the panel works out a lot from it.
+  const targetSetup = useMemo(() => ({
+    currentPrice, strikePrice, daysToExpiry, impliedVol: marketIV, riskFreeRate, premium, investmentAmount,
+    isCall, stockPosition, optionPosition, sharesOwned, optionShares, totalPremium: totalPremiumPaid,
+  }), [
+    currentPrice, strikePrice, daysToExpiry, marketIV, riskFreeRate, premium, investmentAmount,
+    isCall, stockPosition, optionPosition, sharesOwned, optionShares, totalPremiumPaid,
+  ]);
 
   return (
     <div className="min-h-screen bg-gray-950 text-white">
@@ -745,7 +776,7 @@ export default function App() {
           onRiskFreeRateChange={setRiskFreeRate}
           onInvestmentAmountChange={setInvestmentAmount}
           onIsCallChange={setIsCall}
-          onSymbolChange={setSymbol}
+          onSymbolChange={handleSymbolChange}
           onLoadQuote={handleLoadQuote}
           isLoading={isLoading}
           lastUpdated={lastUpdated}
@@ -876,6 +907,7 @@ export default function App() {
         <div ref={tabsRef} role="tablist" aria-label="Analysis sections" onKeyDown={handleTabKeys} className="flex flex-wrap gap-2 mb-4 border-b border-gray-800 pb-2">
           {[
             { id: 'analysis', label: 'Risk/Reward' },
+            { id: 'target', label: 'Price Target' },
             { id: 'compare', label: 'Compare Strikes' },
             { id: 'greeks', label: 'Greeks' },
             { id: 'decay', label: 'Time Decay' },
@@ -944,6 +976,19 @@ export default function App() {
               />
             </Suspense>
           </div>
+        )}
+
+        {activeTab === 'target' && (
+          <Suspense fallback={<TabLoader />}>
+            <PriceTargetPanel
+              symbol={symbol}
+              setup={targetSetup}
+              target={target}
+              onTargetChange={setTarget}
+              onExtendExpiry={setDaysToExpiry}
+              onCopyLink={handleCopyURL}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'compare' && (

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { parseURLParams } from './exportHelpers';
+import { generateShareableURL, parseURLParams } from './exportHelpers';
 
 // Stub window.location.search via jsdom-style globals. parseURLParams reads
 // `window.location.search`, so we substitute a Location-shaped object.
@@ -112,6 +112,27 @@ describe('parseURLParams', () => {
     expect(parseURLParams().userExpectedMove).toBe(200);
     setSearch('?s=100&uem=-5');
     expect(parseURLParams().userExpectedMove).toBe(0);
+  });
+
+  it('a price target survives the link', () => {
+    setSearch('');
+    const url = generateShareableURL({ currentPrice: 175, strikePrice: 180, isCall: true, targetPrice: 190.5, targetDays: 12 });
+    setSearch(new URL(url).search);
+    const { target } = parseURLParams();
+    expect(target.price).toBe(190.5);
+    expect(target.days).toBe(12);
+    expect(target.sharedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('drops a price target that makes no sense', () => {
+    for (const tp of ['', 'NaN', '-5', '0', 'abc']) {
+      setSearch(`?s=100&tp=${tp}&td=5`);
+      expect(parseURLParams().target).toBeNull();
+    }
+    setSearch('?s=100&tp=1e99&td=-3&on=2026-99-99');
+    expect(parseURLParams().target).toEqual({ price: 1_000_000, days: 1, sharedOn: null });
+    setSearch('?s=100&tp=120');
+    expect(parseURLParams().target).toEqual({ price: 120, days: null, sharedOn: null });
   });
 
   it('userExpectedMove is null when key absent', () => {
