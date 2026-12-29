@@ -276,18 +276,27 @@ export default function RiskRewardPanel({
                 <span className="text-gray-500">Avg Gain:</span>
                 <span className="text-green-400 ml-1">{formatCurrency(stats.stockAvgWin)}</span>
               </div>
-              <div>
-                <span className="text-gray-500">50% Return @:</span>
-                <span className="text-green-400 ml-1">{formatPrice(stats.stockPrice50Return)}</span>
-              </div>
-              <div>
-                <span className="text-gray-500">P(+50%):</span>
-                <span className="text-green-400 ml-1">{formatPercent(stats.probStock50)}</span>
-              </div>
-              <div>
-                <span className="text-gray-500">P(+100%):</span>
-                <span className="text-green-400 ml-1">{formatPercent(stats.probStock100)}</span>
-              </div>
+              {stockPosition === 'long' ? (
+                <>
+                  <div>
+                    <span className="text-gray-500">50% Return @:</span>
+                    <span className="text-green-400 ml-1">{formatPrice(stats.stockPrice50Return)}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">P(+50%):</span>
+                    <span className="text-green-400 ml-1">{formatPercent(stats.probStock50)}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">P(+100%):</span>
+                    <span className="text-green-400 ml-1">{formatPercent(stats.probStock100)}</span>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <span className="text-gray-500">Best case:</span>
+                  <span className="text-green-400 ml-1">stock falls to $0</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -307,18 +316,27 @@ export default function RiskRewardPanel({
                 <span className="text-gray-500">Avg Gain:</span>
                 <span className="text-green-400 ml-1">{formatCurrency(stats.optionAvgWin)}</span>
               </div>
-              <div>
-                <span className="text-gray-500">100% Return @:</span>
-                <span className="text-green-400 ml-1">{formatPrice(stats.optionPrice100Return)}</span>
-              </div>
-              <div>
-                <span className="text-gray-500">P(+50%):</span>
-                <span className="text-green-400 ml-1">{formatPercent(stats.probOption50)}</span>
-              </div>
-              <div>
-                <span className="text-gray-500">P(+100%):</span>
-                <span className="text-green-400 ml-1">{formatPercent(stats.probOption100)}</span>
-              </div>
+              {optionPosition === 'long' ? (
+                <>
+                  <div>
+                    <span className="text-gray-500">100% Return @:</span>
+                    <span className="text-green-400 ml-1">{formatPrice(stats.optionPrice100Return)}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">P(+50%):</span>
+                    <span className="text-green-400 ml-1">{formatPercent(stats.probOption50)}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">P(+100%):</span>
+                    <span className="text-green-400 ml-1">{formatPercent(stats.probOption100)}</span>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <span className="text-gray-500">Best case:</span>
+                  <span className="text-green-400 ml-1">keep the premium</span>
+                </div>
+              )}
             </div>
             {stats.crossoverPrice && (
               <p className="text-xs text-gray-500 mt-2">
