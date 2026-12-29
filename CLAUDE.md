@@ -20,6 +20,7 @@ npm run dev          # Start dev server with hot reload (http://localhost:5173)
 npm run build        # Build for production
 npm run preview      # Preview production build
 npm test             # Run the unit tests (vitest)
+npm run size         # Check the built site against the size limits
 
 # Backend (optional - for yfinance provider)
 cd backend
@@ -41,6 +42,7 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
 ```
 /src
   /components
+    mainCharts.js            # The three top charts, loaded after the page
     PLChart.jsx              # Main P&L visualization (stock vs options)
     ProbabilityChart.jsx     # Independent probability distribution (±3σ range)
     AnimatedPLChart.jsx      # Time decay animation with day slider
@@ -309,6 +311,9 @@ When modifying state or calculations:
 4. Verify multi-strike comparison uses adjusted probabilities
 5. Ensure time decay animation uses adjusted sigma
 6. Sold positions (Sell Call, Sell Put, Short Stock) → every tab shows the opposite profit
+
+CI fails when the built site outgrows the limits in `tests/bundle-size.mjs`. Load
+anything heavy with `import()` when it is opened.
 
 The browser test (`tests/browser/smoke.mjs`) runs on every push. It answers all
 network requests itself, so add a mock there when the app calls a new endpoint.

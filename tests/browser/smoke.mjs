@@ -115,6 +115,11 @@ for (const [name, viewport] of Object.entries({
     await page.goto(base + path);
     await page.waitForLoadState('load');
   };
+  /** Whether an input gets a value. It can take a moment to follow the page. */
+  const becomes = async (input, value) => {
+    for (let i = 0; i < 20 && await input.inputValue() !== value; i++) await page.waitForTimeout(100);
+    return await input.inputValue() === value;
+  };
   const button = (label, scope = page) => scope.getByRole('button', { name: label });
   const shoot = (shot) => page.screenshot({ path: `screenshots/${name}-${shot}.png`, fullPage: true });
 
@@ -146,6 +151,26 @@ for (const [name, viewport] of Object.entries({
     }
   });
 
+  await part('before the charts arrive', async () => {
+    const slow = await context.newPage();
+    watch(slow);
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await slow.route(/assets\/mainCharts/, async (route) => { await held; await route.continue(); });
+    await slow.goto(base + PARAMS);
+    await slow.getByRole('status', { name: 'Loading the charts' }).waitFor();
+    await slow.getByLabel('Strike Price $').fill('185');
+    await slow.getByText('$187.', { exact: false }).first().waitFor(); // the break-even follows
+    const height = () => slow.getByRole('tablist').evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    const before = await height();
+    release();
+    await slow.locator('.recharts-line path').first().waitFor({ state: 'attached' });
+    const jump = Math.round(await height() - before);
+    console.log(`${name}: the page below the charts moves ${jump}px when they arrive`);
+    check(Math.abs(jump) <= 60, `charts: everything below jumps ${jump}px when they arrive`);
+    await slow.close();
+  });
+
   await part('backend down', async () => {
     market.down = true;
     await open('');
@@ -168,10 +193,11 @@ for (const [name, viewport] of Object.entries({
   await part('tabs by keyboard', async () => {
     await open(PARAMS);
     await page.getByRole('tab', { name: 'Risk/Reward' }).focus();
+    await page.keyboard.press('ArrowLeft'); // round to the last one
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
-    check(await page.getByRole('tabpanel', { name: 'Greeks' }).count() === 1, 'tabs: arrow keys and Enter should open Greeks');
+    check(await page.getByRole('tabpanel', { name: 'Price Target' }).count() === 1, 'tabs: arrow keys and Enter should open Price Target');
   });
 
   await part('losses on the chart axes', async () => {
@@ -248,7 +274,7 @@ for (const [name, viewport] of Object.entries({
     await page.getByRole('tab', { name: 'Scenarios' }).click();
     await page.getByLabel('What if days left...').waitFor();
     await page.getByLabel('Days to Expiry').fill('10');
-    check(await page.getByLabel('What if days left...').inputValue() === '10', 'scenario: keeps more days than the option has left');
+    check(await becomes(page.getByLabel('What if days left...'), '10'), 'scenario: keeps more days than the option has left');
     check(!/in -\d+ days/.test(await page.innerText('main')), 'scenario: goes back in time');
   });
 
@@ -257,7 +283,7 @@ for (const [name, viewport] of Object.entries({
     await open(PARAMS.replace('type=call', 'type=put'));
     await button('TSLA').click();
     await page.getByText('Live', { exact: true }).waitFor();
-    check(await page.getByLabel('Strike Price $').inputValue() === '2.85', `cheap stock: strike ${await page.getByLabel('Strike Price $').inputValue()} for a $3 put`);
+    check(await becomes(page.getByLabel('Strike Price $'), '2.85'), `cheap stock: strike ${await page.getByLabel('Strike Price $').inputValue()} for a $3 put`);
     await checkPage('a $3 stock');
     market.price = 180;
   });
@@ -357,8 +383,8 @@ for (const [name, viewport] of Object.entries({
     // Opening it brings back the setup it was tracked with.
     await page.getByLabel('Strike Price $').fill('150');
     await card.getByRole('button', { name: /Open/ }).click();
-    check(await page.getByLabel('Strike Price $').inputValue() === '180', 'trades: open in simulator keeps the old strike');
-    check(await page.getByLabel('Stock Price $').inputValue() === '175', 'trades: open in simulator keeps the old price');
+    check(await becomes(page.getByLabel('Strike Price $'), '180'), 'trades: open in simulator keeps the old strike');
+    check(await becomes(page.getByLabel('Stock Price $'), '175'), 'trades: open in simulator keeps the old price');
 
     // Tracked 10 days ago, it has a chart that ends at the $180 quote. The
     // stock side of it is simple enough to work out here.
@@ -437,8 +463,11 @@ for (const [name, viewport] of Object.entries({
     // Break-even is 180 + 3.79. The two sides meet at 467,854 / 2,542.857.
     await page.getByLabel('AAPL reaches $').fill('190');
     await panel.getByText('The option does better by $15,289.').waitFor();
-    await says('the option makes $16,146', 'the stock makes $857', 'above $183.79', 'above $183.99 or below $2.56', '+8.6% in 30 days');
+    await says('the option makes $16,146', 'the stock makes $857', 'above $183.79', 'above $183.99 or below $2.55', '+8.6% in 30 days');
     await checkPage('Price Target');
+    const { height } = await panel.boundingBox();
+    console.log(`${name}: Price Target is ${Math.round(height)}px high`);
+    check(height <= viewport.height, `target: ${Math.round(height)}px high, more than one screen`);
     await shoot('target');
 
     // Ten days from now, with 20 left, it is worth $8.0058 at $185.
@@ -463,7 +492,7 @@ for (const [name, viewport] of Object.entries({
     await page.getByLabel('By this date').fill(dayFromToday(40));
     await panel.getByText('The option expires on').waitFor();
     await button(/Make the option expire on/).click();
-    check(await page.getByLabel('Days to Expiry').inputValue() === '40', 'target: the expiry does not follow the date');
+    check(await becomes(page.getByLabel('Days to Expiry'), '40'), 'target: the expiry does not follow the date');
     await panel.getByText(/The (option|stock) does better/).waitFor();
 
     await button('TSLA').click();

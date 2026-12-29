@@ -18,7 +18,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # Made-up account settings, so that the size includes the account library.
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://smoke-test.supabase.co
+          VITE_SUPABASE_ANON_KEY: not-a-real-key
+      - run: npm run size
       - uses: actions/upload-artifact@v7
         with:
           name: site

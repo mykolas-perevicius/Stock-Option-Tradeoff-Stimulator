@@ -14,13 +14,17 @@ import { getAllVolatilities as calculateAllVolatilities } from './utils/volatili
 // Components rendered immediately on first paint stay eagerly imported.
 import ControlPanel from './components/ControlPanel';
 import AxisControls from './components/AxisControls';
-import PLChart from './components/PLChart';
-import ProbabilityChart from './components/ProbabilityChart';
 import GreeksPanel from './components/GreeksPanel';
 import RiskRewardPanel from './components/RiskRewardPanel';
 import ExportMenu from './components/ExportMenu';
-import AnimatedPLChart from './components/AnimatedPLChart';
+import ErrorBoundary from './components/ErrorBoundary';
 import VolatilityControls from './components/VolatilityControls';
+
+// The inputs and numbers work before the charts arrive.
+const mainChart = (name) => lazy(() => import('./components/mainCharts').then((charts) => ({ default: charts[name] })));
+const PLChart = mainChart('PLChart');
+const AnimatedPLChart = mainChart('AnimatedPLChart');
+const ProbabilityChart = mainChart('ProbabilityChart');
 
 // Tab content + AI panel only render when the user clicks into them. Lazy
 // load so they don't bloat the initial bundle.
@@ -31,6 +35,17 @@ const PriceTargetPanel = lazy(() => import('./components/PriceTargetPanel'));
 const ReplayPanel = lazy(() => import('./components/ReplayPanel'));
 const TradesPanel = lazy(() => import('./components/TradesPanel'));
 const AIInterpretation = lazy(() => import('./components/AIInterpretation'));
+
+/** As tall as the charts, so that nothing below jumps when they arrive. */
+function ChartsLoader() {
+  return (
+    <div role="status" aria-label="Loading the charts" className="space-y-4">
+      <div className="bg-gray-900 rounded-lg min-h-[446px]" />
+      <div className="bg-gray-900 rounded-lg min-h-[540px] sm:min-h-[490px]" />
+      <div className="bg-gray-900 rounded-lg min-h-[330px] sm:min-h-[300px]" />
+    </div>
+  );
+}
 
 function TabLoader() {
   return (
@@ -854,53 +869,59 @@ export default function App() {
         />
 
         {/* Main Charts */}
-        <div ref={chartRef} className="space-y-4 mb-4">
-          <PLChart
-            data={chartData}
-            currentPrice={currentPrice}
-            strikePrice={strikePrice}
-            breakeven={breakeven}
-            minPrice={minPrice}
-            maxPrice={maxPrice}
-            minPL={minPL}
-            maxPL={maxPL}
-            stockPosition={stockPosition}
-            optionPosition={optionPosition}
-            isCall={isCall}
-          />
+        <div ref={chartRef} className="mb-4">
+          <ErrorBoundary scope="the charts">
+            <Suspense fallback={<ChartsLoader />}>
+              <div className="space-y-4">
+                <PLChart
+                  data={chartData}
+                  currentPrice={currentPrice}
+                  strikePrice={strikePrice}
+                  breakeven={breakeven}
+                  minPrice={minPrice}
+                  maxPrice={maxPrice}
+                  minPL={minPL}
+                  maxPL={maxPL}
+                  stockPosition={stockPosition}
+                  optionPosition={optionPosition}
+                  isCall={isCall}
+                />
 
-          <AnimatedPLChart
-            currentPrice={currentPrice}
-            strikePrice={strikePrice}
-            daysToExpiry={daysToExpiry}
-            r={r}
-            sigma={sigma}
-            isCall={isCall}
-            sharesOwned={sharesOwned}
-            optionShares={optionShares}
-            totalPremiumPaid={totalPremiumPaid}
-            minPrice={minPrice}
-            maxPrice={maxPrice}
-            minPL={minPL}
-            maxPL={maxPL}
-            stockPosition={stockPosition}
-            optionPosition={optionPosition}
-          />
+                <AnimatedPLChart
+                  currentPrice={currentPrice}
+                  strikePrice={strikePrice}
+                  daysToExpiry={daysToExpiry}
+                  r={r}
+                  sigma={sigma}
+                  isCall={isCall}
+                  sharesOwned={sharesOwned}
+                  optionShares={optionShares}
+                  totalPremiumPaid={totalPremiumPaid}
+                  minPrice={minPrice}
+                  maxPrice={maxPrice}
+                  minPL={minPL}
+                  maxPL={maxPL}
+                  stockPosition={stockPosition}
+                  optionPosition={optionPosition}
+                />
 
-          <ProbabilityChart
-            data={probabilityData.data}
-            currentPrice={currentPrice}
-            breakeven={breakeven}
-            strikePrice={strikePrice}
-            T={T}
-            r={r}
-            sigma={sigma}
-            minPrice={probabilityData.minPrice}
-            maxPrice={probabilityData.maxPrice}
-            userExpectedMove={userExpectedMove}
-            marketExpectedMove={marketExpectedMove}
-            userImpliedIV={userImpliedIV}
-          />
+                <ProbabilityChart
+                  data={probabilityData.data}
+                  currentPrice={currentPrice}
+                  breakeven={breakeven}
+                  strikePrice={strikePrice}
+                  T={T}
+                  r={r}
+                  sigma={sigma}
+                  minPrice={probabilityData.minPrice}
+                  maxPrice={probabilityData.maxPrice}
+                  userExpectedMove={userExpectedMove}
+                  marketExpectedMove={marketExpectedMove}
+                  userImpliedIV={userImpliedIV}
+                />
+              </div>
+            </Suspense>
+          </ErrorBoundary>
         </div>
 
         {/* Tab Navigation */}
@@ -936,6 +957,7 @@ export default function App() {
 
         {/* Tab Content */}
         <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${activeTab}`}>
+        <ErrorBoundary key={activeTab} scope="this tab">
         {activeTab === 'analysis' && (
           <div className="space-y-4">
             <RiskRewardPanel
@@ -1090,6 +1112,7 @@ export default function App() {
           </Suspense>
         )}
 
+        </ErrorBoundary>
         </div>
 
         {/* Footer */}
