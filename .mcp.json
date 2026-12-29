@@ -12,7 +12,7 @@
       "type": "http",
       "url": "https://mcp.render.com/mcp",
       "headers": {
-        "Authorization": "Bearer rnd_m2vi6D88DGxp8tti4D2Tz82NT0jn"
+        "Authorization": "Bearer ${RENDER_API_KEY}"
       }
     }
   }
