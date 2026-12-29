@@ -39,7 +39,8 @@ import UserMenu from './components/Auth/UserMenu';
 import AuthModal from './components/Auth/AuthModal';
 import SavedSetups from './components/SavedSetups';
 import { useAuth } from './contexts/AuthContext';
-import { saveLastState, getLastState, simulationToState } from './lib/supabase';
+import { saveLastState, getLastState } from './lib/supabase';
+import { simulationToState } from './utils/simulationRow';
 
 // Data
 import { presets, getPresetById } from './data/presets';
@@ -328,14 +329,16 @@ export default function App() {
     setInvestmentAmount(state.investmentAmount);
     setIsCall(state.isCall);
     setUserExpectedMove(state.userExpectedMove);
-    const a = state.axisSettings;
-    if (a) {
-      if (Number.isFinite(a.minPrice)) setMinPrice(a.minPrice);
-      if (Number.isFinite(a.maxPrice)) setMaxPrice(a.maxPrice);
-      if (Number.isFinite(a.minPL)) setMinPL(a.minPL);
-      if (Number.isFinite(a.maxPL)) setMaxPL(a.maxPL);
-      userTouchedAxisRef.current = true; // or auto-focus replaces the saved range
+    setStockPosition(state.stockPosition);
+    setOptionPosition(state.optionPosition);
+    if (state.axisSettings) {
+      setMinPrice(state.axisSettings.minPrice);
+      setMaxPrice(state.axisSettings.maxPrice);
+      setMinPL(state.axisSettings.minPL);
+      setMaxPL(state.axisSettings.maxPL);
     }
+    // Without a saved range, let auto-focus pick one; with one, keep it out.
+    userTouchedAxisRef.current = !!state.axisSettings;
     setLastUpdated(null);
     setQuoteStatus('manual');
     setQuoteName('');
@@ -432,41 +435,7 @@ export default function App() {
     return () => { cancelled = true; };
   }, [userId, applyState]);
 
-  // Auto-save state (debounced) when user is logged in
-  useEffect(() => {
-    if (!userId) return;
-
-    const state = {
-      symbol,
-      currentPrice,
-      strikePrice,
-      daysToExpiry,
-      marketIV,
-      riskFreeRate,
-      investmentAmount,
-      isCall,
-      userExpectedMove,
-      axisSettings: { minPrice, maxPrice, minPL, maxPL },
-    };
-
-    // Debounce auto-save to avoid excessive writes
-    const timer = setTimeout(async () => {
-      if (lastStateLoadedForRef.current !== userId) return;
-      try {
-        await saveLastState(userId, state);
-      } catch (err) {
-        console.error('Auto-save failed:', err);
-      }
-    }, 2000); // 2 second debounce
-
-    return () => clearTimeout(timer);
-  }, [
-    userId, symbol, currentPrice, strikePrice, daysToExpiry,
-    marketIV, riskFreeRate, investmentAmount, isCall,
-    userExpectedMove, minPrice, maxPrice, minPL, maxPL
-  ]);
-
-  // Current state object for SavedSetups component
+  // What a saved setup holds
   const currentState = useMemo(() => ({
     symbol,
     currentPrice,
@@ -477,12 +446,31 @@ export default function App() {
     investmentAmount,
     isCall,
     userExpectedMove,
+    stockPosition,
+    optionPosition,
     axisSettings: { minPrice, maxPrice, minPL, maxPL },
   }), [
     symbol, currentPrice, strikePrice, daysToExpiry,
     marketIV, riskFreeRate, investmentAmount, isCall,
-    userExpectedMove, minPrice, maxPrice, minPL, maxPL
+    userExpectedMove, stockPosition, optionPosition, minPrice, maxPrice, minPL, maxPL
   ]);
+
+  // Auto-save state (debounced) when user is logged in
+  useEffect(() => {
+    if (!userId) return;
+
+    // Debounce auto-save to avoid excessive writes
+    const timer = setTimeout(async () => {
+      if (lastStateLoadedForRef.current !== userId) return;
+      try {
+        await saveLastState(userId, currentState);
+      } catch (err) {
+        console.error('Auto-save failed:', err);
+      }
+    }, 2000); // 2 second debounce
+
+    return () => clearTimeout(timer);
+  }, [userId, currentState]);
 
   // Load quote from API. Latest-request guard prevents an earlier slow IV
   // fetch from overwriting state from a newer symbol click.
@@ -532,6 +520,8 @@ export default function App() {
       setRiskFreeRate(preset.params.riskFreeRate);
       setInvestmentAmount(preset.params.investmentAmount);
       setIsCall(preset.params.isCall);
+      setStockPosition('long'); // every preset describes buying
+      setOptionPosition('long');
       setSymbol('');
       setLastUpdated(null);
       setQuoteStatus('manual');
@@ -554,8 +544,10 @@ export default function App() {
       riskFreeRate,
       investmentAmount,
       isCall,
+      stockPosition,
+      optionPosition,
     }, `options-data-${symbol || 'simulation'}.csv`);
-  }, [chartData, currentPrice, strikePrice, daysToExpiry, marketIV, riskFreeRate, investmentAmount, isCall, symbol]);
+  }, [chartData, currentPrice, strikePrice, daysToExpiry, marketIV, riskFreeRate, investmentAmount, isCall, stockPosition, optionPosition, symbol]);
 
   const handleExportPDF = useCallback(async () => {
     await exportToPDF({
@@ -567,11 +559,13 @@ export default function App() {
         riskFreeRate,
         investmentAmount,
         isCall,
+        stockPosition,
+        optionPosition,
       },
       stats,
       greeks,
     }, `options-report-${symbol || 'simulation'}.pdf`);
-  }, [currentPrice, strikePrice, daysToExpiry, marketIV, riskFreeRate, investmentAmount, isCall, stats, greeks, symbol]);
+  }, [currentPrice, strikePrice, daysToExpiry, marketIV, riskFreeRate, investmentAmount, isCall, stockPosition, optionPosition, stats, greeks, symbol]);
 
   const handleCopyURL = useCallback(async () => {
     await copyShareableURL({

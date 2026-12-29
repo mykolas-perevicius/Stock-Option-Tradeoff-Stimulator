@@ -4,9 +4,8 @@ import {
   getUserSimulations,
   saveSimulation,
   deleteSimulation,
-  simulationToState,
-  stateToSimulation,
 } from '../lib/supabase';
+import { simulationToState, stateToSimulation } from '../utils/simulationRow';
 import { setupErrorMessage } from '../lib/supabaseErrors';
 import { setupStore, toLocalSetups, saveLocalSetup, deleteLocalSetup } from '../utils/localSetups';
 import { useLocalStore } from '../hooks/useLocalStore';
@@ -165,7 +164,7 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
                   <button type="button" className="flex-1 min-w-0 text-left">
                     <div className="text-sm font-medium break-words">{setup.name}</div>
                     <div className="text-xs text-gray-400">
-                      {setup.symbol || 'Custom'} • ${setup.current_price} • {setup.is_call ? 'Call' : 'Put'}
+                      {setup.symbol || 'Custom'} • ${setup.current_price} • {setup.axis_settings?.optionPosition === 'short' ? 'Sold' : 'Bought'} {setup.is_call ? 'call' : 'put'}
                       {setup.local && ' • This browser only'}
                     </div>
                   </button>

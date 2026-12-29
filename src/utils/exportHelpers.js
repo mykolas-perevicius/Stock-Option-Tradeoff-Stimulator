@@ -32,6 +32,8 @@ export async function exportToPNG(element, filename = 'chart.png') {
   }
 }
 
+const positionLabel = (position) => (position === 'short' ? 'Short (sold)' : 'Long (bought)');
+
 /**
  * Export data as CSV file
  * @param {Array} data - Chart data array
@@ -52,6 +54,8 @@ export function exportToCSV(data, params, filename = 'options-data.csv') {
     `# Risk-Free Rate: ${params.riskFreeRate}%`,
     `# Investment Amount: $${params.investmentAmount}`,
     `# Option Type: ${params.isCall ? 'Call' : 'Put'}`,
+    `# Stock Position: ${positionLabel(params.stockPosition)}`,
+    `# Option Position: ${positionLabel(params.optionPosition)}`,
     '',
   ];
 
@@ -107,6 +111,8 @@ export async function exportToPDF(reportData, filename = 'options-report.pdf') {
       `Risk-Free Rate: ${params.riskFreeRate}%`,
       `Investment: $${params.investmentAmount}`,
       `Option Type: ${params.isCall ? 'Call' : 'Put'}`,
+      `Stock Position: ${positionLabel(params.stockPosition)}`,
+      `Option Position: ${positionLabel(params.optionPosition)}`,
     ];
     paramLines.forEach((line) => {
       doc.text(line, 25, y);

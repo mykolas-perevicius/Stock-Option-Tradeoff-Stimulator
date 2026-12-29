@@ -64,6 +64,7 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     greeks.js                # Greek calculations
     probability.js           # Log-normal distribution, VaR, expected value
     statistics.js            # Stats calculations, formatting helpers
+    simulationRow.js         # Saved setup rows to app state and back
     exportHelpers.js         # PNG, CSV, PDF, URL generation
     volatilityCalculations.js # Realized, Parkinson, Garman-Klass, GARCH volatility
     localSetups.js           # Saved setups in localStorage (no account needed)
