@@ -87,18 +87,18 @@ export async function exportToPDF(reportData, filename = 'options-report.pdf') {
 
     // Timestamp
     doc.setFontSize(10);
-    doc.setTextColor(156, 163, 175); // Gray
+    doc.setTextColor(107, 114, 128); // Gray
     doc.text(`Generated: ${new Date().toLocaleString()}`, 20, y);
     y += 15;
 
     // Parameters section
     doc.setFontSize(14);
-    doc.setTextColor(255, 255, 255);
+    doc.setTextColor(17, 24, 39);
     doc.text('Parameters', 20, y);
     y += 8;
 
     doc.setFontSize(10);
-    doc.setTextColor(209, 213, 219);
+    doc.setTextColor(55, 65, 81);
     const paramLines = [
       `Stock Price: $${params.currentPrice}`,
       `Strike Price: $${params.strikePrice}`,
@@ -116,12 +116,12 @@ export async function exportToPDF(reportData, filename = 'options-report.pdf') {
 
     // Statistics section
     doc.setFontSize(14);
-    doc.setTextColor(255, 255, 255);
+    doc.setTextColor(17, 24, 39);
     doc.text('Risk/Reward Analysis', 20, y);
     y += 8;
 
     doc.setFontSize(10);
-    doc.setTextColor(209, 213, 219);
+    doc.setTextColor(55, 65, 81);
     const statLines = [
       `Stock Expected Value: ${formatCurrencyPDF(stats.stockEV)}`,
       `Option Expected Value: ${formatCurrencyPDF(stats.optionEV)}`,
@@ -140,12 +140,12 @@ export async function exportToPDF(reportData, filename = 'options-report.pdf') {
     // Greeks section
     if (greeks) {
       doc.setFontSize(14);
-      doc.setTextColor(255, 255, 255);
+      doc.setTextColor(17, 24, 39);
       doc.text('Option Greeks', 20, y);
       y += 8;
 
       doc.setFontSize(10);
-      doc.setTextColor(209, 213, 219);
+      doc.setTextColor(55, 65, 81);
       const greekLines = [
         `Delta: ${greeks.delta.toFixed(4)}`,
         `Gamma: ${greeks.gamma.toFixed(4)}`,
