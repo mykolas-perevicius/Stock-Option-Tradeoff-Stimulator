@@ -366,7 +366,7 @@ export default function App() {
       setRiskFreeRate(urlParams.riskFreeRate);
       setInvestmentAmount(urlParams.investmentAmount);
       setIsCall(urlParams.isCall);
-      if (urlParams.symbol) setSymbol(urlParams.symbol);
+      setSymbol(urlParams.symbol || ''); // or a link to a made-up stock opens as AAPL
       if (urlParams.stockPosition) setStockPosition(urlParams.stockPosition);
       if (urlParams.optionPosition) setOptionPosition(urlParams.optionPosition);
       if (urlParams.userExpectedMove != null) setUserExpectedMove(urlParams.userExpectedMove);
