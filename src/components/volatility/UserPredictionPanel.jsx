@@ -250,9 +250,10 @@ export default function UserPredictionPanel({
       {activeMethod === 'direct' && (
         <div className="space-y-4">
           <div>
-            <label className="text-sm text-gray-400 block mb-2">Your IV Forecast (%)</label>
+            <label htmlFor="iv-forecast" className="text-sm text-gray-400 block mb-2">Your IV Forecast (%)</label>
             <div className="flex items-center gap-3">
               <input
+                id="iv-forecast"
                 type="number"
                 min="1"
                 max="200"
@@ -319,13 +320,15 @@ export default function UserPredictionPanel({
         }`}>
           {ivDiff > 2 ? (
             <p>
-              <strong className="text-red-400">Bullish Volatility View:</strong> You expect
-              more movement than the market. Consider buying options (straddles, strangles).
+              <strong className="text-red-400">More movement than the market:</strong> At your
+              volatility, options would be worth more than they are priced at now.
+              If you're right, that works for whoever holds them and against whoever sold them.
             </p>
           ) : ivDiff < -2 ? (
             <p>
-              <strong className="text-green-400">Bearish Volatility View:</strong> You expect
-              less movement than the market. Consider selling premium (iron condors, credit spreads).
+              <strong className="text-green-400">Less movement than the market:</strong> At your
+              volatility, options would be worth less than they are priced at now.
+              If you're right, that works against whoever holds them and for whoever sold them.
             </p>
           ) : (
             <p className="text-gray-400">
