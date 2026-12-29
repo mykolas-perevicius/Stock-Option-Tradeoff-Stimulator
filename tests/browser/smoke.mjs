@@ -171,6 +171,18 @@ for (const [name, viewport] of Object.entries({
     await slow.close();
   });
 
+  await part('a tab that fails to load', async () => {
+    const broken = await context.newPage();
+    await broken.route(/assets\/ReplayPanel/, (route) => route.abort());
+    await broken.goto(base + PARAMS);
+    await broken.getByRole('tab', { name: 'Replay History' }).click();
+    await broken.getByText('Something went wrong in this tab').waitFor();
+    await broken.getByRole('tab', { name: 'Greeks' }).click();
+    await broken.getByText('Delta', { exact: false }).first().waitFor();
+    check(await broken.getByLabel('Strike Price $').isVisible(), 'failed tab: the inputs are gone too');
+    await broken.close();
+  });
+
   await part('backend down', async () => {
     market.down = true;
     await open('');
