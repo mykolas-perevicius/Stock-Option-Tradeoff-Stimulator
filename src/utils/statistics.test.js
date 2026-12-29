@@ -1,12 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import {
   calculateStats,
+  generateChartData,
+  generateDistributionData,
   formatCurrency,
   formatPercent,
   formatPrice,
   expectedMoveToIV,
   ivToExpectedMove,
 } from './statistics';
+import { optionPrice } from './blackScholes';
+import { probAbove, probBelow } from './probability';
 
 describe('formatCurrency', () => {
   it('shows + sign for positive', () => {
@@ -126,5 +130,78 @@ describe('calculateStats', () => {
   it('crossover is null for puts', () => {
     const stats = calculateStats(chartData, { ...baseParams, isCall: false });
     expect(stats.crossoverPrice).toBeNull();
+  });
+});
+
+describe('statistics over the full distribution', () => {
+  // The simulator's opening screen: $175 stock, 30 days, 28% IV, 5% rate, $10k.
+  const setup = (overrides = {}) => {
+    const p = {
+      currentPrice: 175, strikePrice: 180, T: 30 / 365, r: 0.05, sigma: 0.28,
+      isCall: true, stockPosition: 'long', optionPosition: 'long', investmentAmount: 10000,
+      ...overrides,
+    };
+    p.premium = optionPrice(p.currentPrice, p.strikePrice, p.T, p.r, p.sigma, p.isCall);
+    p.optionShares = 100 * Math.max(1, Math.floor(p.investmentAmount / (p.premium * 100)));
+    p.totalPremiumPaid = p.optionShares * p.premium;
+    p.sharesOwned = p.investmentAmount / p.currentPrice;
+    return p;
+  };
+  const statsFor = (p) => calculateStats(generateDistributionData(p), p);
+
+  it('covers the whole distribution', () => {
+    const total = generateDistributionData(setup()).reduce((sum, d) => sum + d.probability, 0);
+    expect(total).toBeCloseTo(100, 3);
+  });
+
+  it('win rates agree with the closed-form probabilities', () => {
+    const call = setup();
+    const callStats = statsFor(call);
+    expect(Math.abs(callStats.optionProfitProb - 100 * probAbove(call.strikePrice + call.premium, 175, call.T, 0.05, 0.28))).toBeLessThan(1.5);
+    expect(Math.abs(callStats.stockWinProb - 100 * probAbove(175, 175, call.T, 0.05, 0.28))).toBeLessThan(1.5);
+    expect(callStats.stockWinProb + callStats.stockLossProb).toBe(100);
+
+    const put = setup({ isCall: false, strikePrice: 170 });
+    const breakeven = put.strikePrice - put.premium;
+    expect(Math.abs(statsFor(put).optionProfitProb - 100 * probBelow(breakeven, 175, put.T, 0.05, 0.28))).toBeLessThan(1.5);
+  });
+
+  it('expected values match risk-neutral pricing', () => {
+    // A fairly priced position earns the risk-free rate, here about 0.41%.
+    const p = setup();
+    const growth = Math.exp(p.r * p.T) - 1;
+    const stats = statsFor(p);
+    expect(Math.abs(stats.stockEV - p.investmentAmount * growth)).toBeLessThan(5);
+    expect(Math.abs(stats.optionEV - p.totalPremiumPaid * growth)).toBeLessThan(25);
+  });
+
+  it('stays accurate at extreme volatility', () => {
+    const p = setup({ sigma: 3, T: 1 });
+    const stats = statsFor(p);
+    expect(Math.abs(stats.stockWinProb - 100 * probAbove(175, 175, 1, 0.05, 3))).toBeLessThan(1.5);
+  });
+
+  it('documents why a zoomed chart range must not be used (regression)', () => {
+    // The auto-focused chart shows about $170-$189, which holds under half of
+    // the probability. The panel used to report a 33% stock win rate from it.
+    const p = setup();
+    const visible = calculateStats(generateChartData({ ...p, minPrice: 169.75, maxPrice: 189 }), p);
+    expect(visible.stockWinProb + visible.stockLossProb).toBeLessThan(60);
+  });
+
+  it('short positions mirror long ones', () => {
+    const long = statsFor(setup());
+    const short = statsFor(setup({ stockPosition: 'short', optionPosition: 'short' }));
+    expect(short.stockEV).toBe(-long.stockEV);
+    expect(short.optionEV).toBe(-long.optionEV);
+    expect(short.optionProfitProb).toBe(long.optionLossProb);
+  });
+
+  it('put return targets sit below the strike (regression: used the call formula)', () => {
+    const p = setup({ isCall: false, strikePrice: 170 });
+    const stats = statsFor(p);
+    expect(stats.optionPrice100Return).toBeLessThan(stats.breakeven);
+    expect(stats.probOption100).toBeLessThan(stats.optionProfitProb);
+    expect(stats.probOption100).toBeLessThan(stats.probOption50);
   });
 });

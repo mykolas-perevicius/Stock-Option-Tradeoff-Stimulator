@@ -141,8 +141,9 @@ export function calculateExpectedShortfall(plData, confidence = 0.95) {
  * @param {number} strikePrice - Strike price (for options)
  * @param {number} premium - Option premium paid (for options)
  * @param {number} contracts - Number of contracts (for options)
+ * @param {boolean} isCall - True for call, false for put (for options)
  */
-export function priceForReturn(currentPrice, investmentAmount, targetReturn, isStock, strikePrice = 0, premium = 0, contracts = 1) {
+export function priceForReturn(currentPrice, investmentAmount, targetReturn, isStock, strikePrice = 0, premium = 0, contracts = 1, isCall = true) {
   const targetPL = investmentAmount * targetReturn;
 
   if (isStock) {
@@ -153,8 +154,10 @@ export function priceForReturn(currentPrice, investmentAmount, targetReturn, isS
     // For options: contracts * 100 * (targetPrice - strike) - totalPremium = targetPL
     const totalPremium = contracts * premium * 100;
     const optionShares = contracts * 100;
-    // targetPrice = (targetPL + totalPremium) / optionShares + strike
-    return (targetPL + totalPremium) / optionShares + strikePrice;
+    // A call needs the stock this far above the strike, a put this far below.
+    // Zero means a put can't get there: the stock would have to go negative.
+    const move = (targetPL + totalPremium) / optionShares;
+    return isCall ? strikePrice + move : Math.max(0, strikePrice - move);
   }
 }
 

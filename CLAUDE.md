@@ -19,6 +19,7 @@ npm install          # Install dependencies
 npm run dev          # Start dev server with hot reload (http://localhost:5173)
 npm run build        # Build for production
 npm run preview      # Preview production build
+npm test             # Run the unit tests (vitest)
 
 # Backend (optional - for yfinance provider)
 cd backend
@@ -189,6 +190,10 @@ const probabilityData = useMemo(() => {
 }, [currentPrice, T, r, sigma]);
 ```
 
+### Statistics Use the Full Distribution
+Win rates, expected values and VaR come from `generateDistributionData` (±5σ),
+never from `chartData`, which only covers the visible P&L chart range.
+
 ## Mathematical Models
 
 ### Black-Scholes Call Price
@@ -278,7 +283,7 @@ Background:      #030712 to #1F2937 (dark grays)
 
 When modifying state or calculations:
 1. Adjust expected move slider → all charts should update
-2. Change P&L chart range → probability distribution should NOT change
+2. Change P&L chart range → probability distribution and statistics should NOT change
 3. Check that Greeks panel reflects adjusted sigma
 4. Verify multi-strike comparison uses adjusted probabilities
 5. Ensure time decay animation uses adjusted sigma

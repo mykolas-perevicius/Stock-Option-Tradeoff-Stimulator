@@ -8,6 +8,7 @@ import {
   priceAtSigma,
   findCrossoverPrice,
   generatePriceRange,
+  priceForReturn,
 } from './probability';
 
 const close = (a, b, eps = 1e-3) => Math.abs(a - b) < eps;
@@ -28,6 +29,34 @@ describe('probAbove / probBelow', () => {
   it('returns 0 / 1 at extreme thresholds', () => {
     expect(probAbove(1e9, 100, 1, 0.05, 0.2)).toBeLessThan(0.001);
     expect(probAbove(0.01, 100, 1, 0.05, 0.2)).toBeGreaterThan(0.999);
+  });
+});
+
+describe('probBelow edge cases', () => {
+  it('compares with the current price at expiration', () => {
+    expect(probBelow(101, 100, 0, 0.05, 0.2)).toBe(1);
+    expect(probBelow(99, 100, 0, 0.05, 0.2)).toBe(0);
+  });
+
+  it('compares with the forward price when sigma is zero (regression)', () => {
+    // With no volatility $100 drifts to $105.13 in a year at 5%.
+    expect(probBelow(102, 100, 1, 0.05, 0)).toBe(0);
+    expect(probBelow(106, 100, 1, 0.05, 0)).toBe(1);
+  });
+});
+
+describe('priceForReturn for options', () => {
+  // 10 contracts at $5 = $5,000 premium; a 100% return on it needs a $10 move.
+  it('is above the strike for a call', () => {
+    expect(priceForReturn(100, 5000, 1, false, 100, 5, 10, true)).toBe(110);
+  });
+
+  it('is below the strike for a put (regression: used the call formula)', () => {
+    expect(priceForReturn(100, 5000, 1, false, 100, 5, 10, false)).toBe(90);
+  });
+
+  it('is zero when a put cannot reach the return', () => {
+    expect(priceForReturn(10, 5000, 2, false, 10, 5, 10, false)).toBe(0);
   });
 });
 

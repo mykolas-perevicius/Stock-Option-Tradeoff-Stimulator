@@ -1,9 +1,12 @@
 // Statistics calculations for risk/reward analysis
-import { calculateVaR, calculateExpectedShortfall, priceForReturn, probAbove, findCrossoverPrice, stockProbability } from './probability';
+import { calculateVaR, calculateExpectedShortfall, priceForReturn, probAbove, probBelow, findCrossoverPrice, stockProbability, priceAtSigma } from './probability';
+import { normalPDF, intrinsicValue } from './blackScholes';
 
 /**
  * Calculate comprehensive statistics for stock vs options comparison
- * @param {Array} chartData - Array of price points with stockPL, optionPL, probability
+ * @param {Array} chartData - Array of price points with stockPL, optionPL, probability.
+ *   Must cover the whole distribution (see generateDistributionData), not a
+ *   zoomed-in chart range, or every probability and expected value is cut short.
  * @param {object} params - Calculation parameters
  */
 export function calculateStats(chartData, params) {
@@ -81,15 +84,16 @@ export function calculateStats(chartData, params) {
   const stockPrice100Return = priceForReturn(currentPrice, investmentAmount, 1.0, true);
   const stockPrice200Return = priceForReturn(currentPrice, investmentAmount, 2.0, true);
 
-  const optionPrice50Return = priceForReturn(currentPrice, investmentAmount, 0.5, false, strikePrice, premium, Math.floor(optionShares / 100));
-  const optionPrice100Return = priceForReturn(currentPrice, investmentAmount, 1.0, false, strikePrice, premium, Math.floor(optionShares / 100));
-  const optionPrice200Return = priceForReturn(currentPrice, investmentAmount, 2.0, false, strikePrice, premium, Math.floor(optionShares / 100));
+  const optionPrice50Return = priceForReturn(currentPrice, investmentAmount, 0.5, false, strikePrice, premium, Math.floor(optionShares / 100), isCall);
+  const optionPrice100Return = priceForReturn(currentPrice, investmentAmount, 1.0, false, strikePrice, premium, Math.floor(optionShares / 100), isCall);
+  const optionPrice200Return = priceForReturn(currentPrice, investmentAmount, 2.0, false, strikePrice, premium, Math.floor(optionShares / 100), isCall);
 
   // Calculate probabilities of reaching return targets
   const probStock50 = probAbove(stockPrice50Return, currentPrice, T, r, sigma) * 100;
   const probStock100 = probAbove(stockPrice100Return, currentPrice, T, r, sigma) * 100;
-  const probOption50 = probAbove(optionPrice50Return, currentPrice, T, r, sigma) * 100;
-  const probOption100 = probAbove(optionPrice100Return, currentPrice, T, r, sigma) * 100;
+  const probReachesOptionTarget = isCall ? probAbove : probBelow;
+  const probOption50 = probReachesOptionTarget(optionPrice50Return, currentPrice, T, r, sigma) * 100;
+  const probOption100 = probReachesOptionTarget(optionPrice100Return, currentPrice, T, r, sigma) * 100;
 
   // Find crossover price (only meaningful for long-call vs long-stock —
   // helper returns null for puts and short positions).
@@ -274,6 +278,48 @@ export function generateChartData(params) {
       probability: Math.round(prob * 10000) / 100,
       stockPL: Math.round(stockPL),
       optionPL: Math.round(optionPL),
+    });
+  }
+
+  return points;
+}
+
+/**
+ * Generate P&L points covering the whole price distribution (±5σ), for use
+ * with calculateStats. Unlike generateChartData this ignores the visible chart
+ * range, so zooming the chart can't change the win rate, expected value or VaR.
+ * Points are evenly spaced in σ, which stays accurate at very high volatility.
+ */
+export function generateDistributionData(params) {
+  const {
+    currentPrice,
+    strikePrice,
+    T,
+    r,
+    sigma,
+    sharesOwned,
+    optionShares,
+    totalPremiumPaid,
+    isCall = true,
+    stockPosition = 'long',
+    optionPosition = 'long',
+  } = params;
+
+  const maxSigma = 5;
+  const steps = 500;
+  const dz = (2 * maxSigma) / steps;
+  const stockSign = stockPosition === 'long' ? 1 : -1;
+  const optionSign = optionPosition === 'long' ? 1 : -1;
+  const points = [];
+
+  for (let i = 0; i < steps; i++) {
+    const z = -maxSigma + (i + 0.5) * dz;
+    const price = priceAtSigma(currentPrice, T, r, sigma, z);
+    points.push({
+      price,
+      probability: normalPDF(z) * dz * 100,
+      stockPL: stockSign * sharesOwned * (price - currentPrice),
+      optionPL: optionSign * (intrinsicValue(price, strikePrice, isCall) * optionShares - totalPremiumPaid),
     });
   }
 

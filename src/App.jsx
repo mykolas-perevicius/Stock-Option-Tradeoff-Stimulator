@@ -5,7 +5,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { optionPrice, intrinsicValue, timeValue, breakevenPrice } from './utils/blackScholes';
 import { calcAllGreeks } from './utils/greeks';
 import { stockProbability, generatePriceRange, priceAtSigma } from './utils/probability';
-import { calculateStats, formatCurrency, formatPrice, expectedMoveToIV, ivToExpectedMove } from './utils/statistics';
+import { calculateStats, generateDistributionData, formatCurrency, formatPrice, expectedMoveToIV, ivToExpectedMove } from './utils/statistics';
 import { parseURLParams, exportToPNG, exportToCSV, exportToPDF, copyShareableURL } from './utils/exportHelpers';
 import { getAllVolatilities as calculateAllVolatilities } from './utils/volatilityCalculations';
 
@@ -235,9 +235,10 @@ export default function App() {
     return points;
   }, [minPrice, maxPrice, currentPrice, strikePrice, T, r, sigma, isCall, sharesOwned, optionShares, totalPremiumPaid, stockPosition, optionPosition]);
 
-  // Calculate statistics - includes position direction
+  // Calculate statistics over the full price distribution, not chartData, so
+  // that the visible chart range has no effect on them.
   const stats = useMemo(() => {
-    return calculateStats(chartData, {
+    const params = {
       currentPrice,
       strikePrice,
       premium,
@@ -251,8 +252,9 @@ export default function App() {
       isCall,
       stockPosition,
       optionPosition,
-    });
-  }, [chartData, currentPrice, strikePrice, premium, investmentAmount, sharesOwned, optionShares, totalPremiumPaid, T, r, sigma, isCall, stockPosition, optionPosition]);
+    };
+    return calculateStats(generateDistributionData(params), params);
+  }, [currentPrice, strikePrice, premium, investmentAmount, sharesOwned, optionShares, totalPremiumPaid, T, r, sigma, isCall, stockPosition, optionPosition]);
 
   // Generate SEPARATE probability distribution data (independent of P&L chart range)
   // This uses its own range based on ±3 sigma to show the full distribution
