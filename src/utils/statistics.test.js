@@ -32,6 +32,7 @@ describe('formatCurrency', () => {
 describe('formatPercent', () => {
   it('formats with default 1 decimal', () => {
     expect(formatPercent(12.345)).toBe('12.3%');
+    expect(formatPercent(-0.04)).toBe('0.0%'); // not -0.0%
   });
 
   it('respects decimals override', () => {
@@ -236,6 +237,15 @@ describe('statistics over the full distribution', () => {
     expect(short.stockEV).toBe(-long.stockEV);
     expect(short.optionEV).toBe(-long.optionEV);
     expect(short.optionProfitProb).toBe(long.optionLossProb);
+  });
+
+  it('has no infinite ratio when the losses round to nothing (regression)', () => {
+    // At 500% volatility for ten years a $0.01 stock almost surely ends near
+    // zero and a $1 put just pays back its $1. The value at risk is then zero.
+    const p = setup({ currentPrice: 0.01, strikePrice: 0.01, T: 10, r: 0, sigma: 5, investmentAmount: 1, isCall: false });
+    const stats = statsFor({ ...p, premium: 0.01, optionShares: 100, totalPremiumPaid: 1 });
+    expect(stats.optionVaR95).toBe(0);
+    expect(stats.optionSharpe).toBe(0);
   });
 
   it('put return targets sit below the strike (regression: used the call formula)', () => {

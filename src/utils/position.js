@@ -18,6 +18,18 @@ export function sizePosition(investment, stockPrice, premium) {
   };
 }
 
+/**
+ * The strike a freshly loaded quote starts with: $5 out of the money, or about
+ * 5% for stocks where $5 would be a huge move or take a put below zero.
+ */
+export function defaultStrike(price, isCall) {
+  const direction = isCall ? 1 : -1;
+  if (price >= 50) return Math.round(price) + direction * 5;
+  const step = price >= 10 ? 0.5 : price >= 1 ? 0.05 : 0.01;
+  const strike = Math.round((price * (1 + direction * 0.05)) / step) * step;
+  return Math.max(0.01, Math.round(strike * 100) / 100);
+}
+
 /** 1 when bought, -1 when sold. */
 export const positionSign = (position) => (position === 'short' ? -1 : 1);
 

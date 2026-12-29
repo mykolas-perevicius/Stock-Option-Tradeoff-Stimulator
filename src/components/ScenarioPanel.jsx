@@ -54,7 +54,7 @@ export default function ScenarioPanel({
   const diff = {
     priceDiff: whatIfPrice - currentPrice,
     pricePct: ((whatIfPrice - currentPrice) / currentPrice) * 100,
-    ivDiff: whatIfIV - impliedVol,
+    ivDiff: Math.round((whatIfIV - impliedVol) * 100) / 100,
     daysDiff: whatIfDays - daysToExpiry,
     stockPLDiff: whatIfScenario.stockPL - currentScenario.stockPL,
     optionPLDiff: whatIfScenario.optionPL - currentScenario.optionPL,
@@ -124,7 +124,7 @@ export default function ScenarioPanel({
             {[-20, -10, 0, 10, 20].map((delta) => (
               <button
                 key={delta}
-                onClick={() => setWhatIfIV(Math.max(5, impliedVol + delta))}
+                onClick={() => setWhatIfIV(Math.max(Math.min(5, impliedVol), Math.round((impliedVol + delta) * 100) / 100))}
                 className="flex-1 text-xs py-1.5 sm:py-0.5 bg-gray-700 hover:bg-gray-600 rounded"
               >
                 {delta >= 0 ? '+' : ''}{delta}

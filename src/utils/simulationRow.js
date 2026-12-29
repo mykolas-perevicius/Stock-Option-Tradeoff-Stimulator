@@ -30,6 +30,12 @@ const finiteInt = (raw, fallback) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
+// Prices, amounts and volatility can't be zero or less.
+const positive = (raw, fallback) => {
+  const n = finite(raw, fallback);
+  return n > 0 ? n : fallback;
+};
+
 /** The saved chart range, or null unless all four ends are usable. */
 const axisRange = (axis) => {
   const { minPrice, maxPrice, minPL, maxPL } = axis || {};
@@ -53,12 +59,12 @@ export const simulationToState = (sim) => {
   if (!sim) return null;
   return {
     symbol: sim.symbol || '',
-    currentPrice: finite(sim.current_price, 175),
-    strikePrice: finite(sim.strike_price, 180),
-    daysToExpiry: finiteInt(sim.days_to_expiry, 30),
-    marketIV: finite(sim.market_iv, 28),
+    currentPrice: positive(sim.current_price, 175),
+    strikePrice: positive(sim.strike_price, 180),
+    daysToExpiry: positive(finiteInt(sim.days_to_expiry, 30), 30),
+    marketIV: positive(sim.market_iv, 28),
     riskFreeRate: finite(sim.risk_free_rate, 5),
-    investmentAmount: finite(sim.investment_amount, 10000),
+    investmentAmount: positive(sim.investment_amount, 10000),
     isCall: typeof sim.is_call === 'boolean' ? sim.is_call : true,
     userExpectedMove: sim.user_expected_move != null
       ? finite(sim.user_expected_move, null)

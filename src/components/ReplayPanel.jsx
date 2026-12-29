@@ -188,35 +188,40 @@ function Player({ symbol, history, range, setup }) {
         <Outcome label={stockShort ? 'Short stock' : 'Stock'} profit={now.stockPL} percent={(now.stockPL / setup.investmentAmount) * 100} />
       </div>
 
-      <ResponsiveContainer width="100%" height={280}>
-        <LineChart data={replay.steps.slice(0, at + 1)} margin={{ top: 10, right: 20, left: 10, bottom: 10 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-          <XAxis
-            dataKey="day"
-            type="number"
-            domain={[0, last]}
-            ticks={ticks}
-            tickFormatter={(day) => (replay.steps[day] ? shortDate(replay.steps[day].date) : '')}
-            stroke="#9CA3AF"
-            fontSize={12}
-          />
-          <YAxis
-            domain={[(min) => Math.min(min, -margin), (max) => Math.max(max, margin)]}
-            tickFormatter={(value) => formatCurrency(value, false)}
-            stroke="#9CA3AF"
-            fontSize={12}
-          />
-          <Tooltip
-            contentStyle={{ backgroundColor: '#1F2937', border: '1px solid #374151', borderRadius: '8px' }}
-            formatter={(value, name) => [formatCurrency(value), name]}
-            labelFormatter={(day) => (replay.steps[day] ? formatDate(replay.steps[day].date) : '')}
-          />
-          <Legend />
-          <ReferenceLine y={0} stroke="#6B7280" strokeDasharray="5 5" />
-          <Line dataKey="optionPL" name={`${sold ? 'Sold' : 'Bought'} ${type} (modelled)`} stroke="#F59E0B" strokeWidth={3} dot={endDot(at, '#F59E0B')} isAnimationActive={false} />
-          <Line dataKey="stockPL" name={stockShort ? 'Short stock' : 'Stock'} stroke="#10B981" strokeWidth={3} dot={endDot(at, '#10B981')} isAnimationActive={false} />
-        </LineChart>
-      </ResponsiveContainer>
+      <div
+        role="img"
+        aria-label={`Profit of the option and the stock from ${formatDate(startDate)} to ${formatDate(now.date)}. The figures for the last day are above.`}
+      >
+        <ResponsiveContainer width="100%" height={280}>
+          <LineChart data={replay.steps.slice(0, at + 1)} margin={{ top: 10, right: 20, left: 10, bottom: 10 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+            <XAxis
+              dataKey="day"
+              type="number"
+              domain={[0, last]}
+              ticks={ticks}
+              tickFormatter={(day) => (replay.steps[day] ? shortDate(replay.steps[day].date) : '')}
+              stroke="#9CA3AF"
+              fontSize={12}
+            />
+            <YAxis
+              domain={[(min) => Math.min(min, -margin), (max) => Math.max(max, margin)]}
+              tickFormatter={(value) => formatCurrency(value, false)}
+              stroke="#9CA3AF"
+              fontSize={12}
+            />
+            <Tooltip
+              contentStyle={{ backgroundColor: '#1F2937', border: '1px solid #374151', borderRadius: '8px' }}
+              formatter={(value, name) => [formatCurrency(value), name]}
+              labelFormatter={(day) => (replay.steps[day] ? formatDate(replay.steps[day].date) : '')}
+            />
+            <Legend />
+            <ReferenceLine y={0} stroke="#6B7280" strokeDasharray="5 5" />
+            <Line dataKey="optionPL" name={`${sold ? 'Sold' : 'Bought'} ${type} (modelled)`} stroke="#F59E0B" strokeWidth={3} dot={endDot(at, '#F59E0B')} isAnimationActive={false} />
+            <Line dataKey="stockPL" name={stockShort ? 'Short stock' : 'Stock'} stroke="#10B981" strokeWidth={3} dot={endDot(at, '#10B981')} isAnimationActive={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
 
       <p role="status" className="min-h-[1.5rem] mt-2 text-sm text-center text-gray-200">
         {isDone && `By ${formatDate(now.date)} the option ${madeOrLost(now.optionPL)} and the stock ${madeOrLost(now.stockPL)}.`}

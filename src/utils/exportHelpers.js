@@ -240,7 +240,7 @@ export function parseURLParams() {
   return {
     currentPrice: pickClamped('s', 100, 0.01, 1_000_000),
     strikePrice: pickClamped('k', 105, 0.01, 1_000_000),
-    daysToExpiry: pickClamped('d', 30, 1, 3650),
+    daysToExpiry: Math.round(pickClamped('d', 30, 1, 3650)),
     impliedVol: pickClamped('iv', 30, 0.1, 500),
     riskFreeRate: pickClamped('r', 5, -10, 25),
     investmentAmount: pickClamped('amt', 10000, 1, 100_000_000),

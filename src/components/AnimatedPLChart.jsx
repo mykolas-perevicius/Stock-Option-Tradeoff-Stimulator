@@ -165,6 +165,7 @@ export default function AnimatedPLChart({
         </div>
         <input
           type="range"
+          aria-label="Days left on the option"
           min={0}
           max={daysToExpiry}
           value={displayDays}

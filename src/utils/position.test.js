@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sizePosition, stockProfit, optionProfit } from './position';
+import { defaultStrike, sizePosition, stockProfit, optionProfit } from './position';
 
 describe('sizePosition', () => {
   it('buys as many whole contracts as the money covers', () => {
@@ -24,6 +24,20 @@ describe('sizePosition', () => {
     expect(sizePosition(379, 175, 3.79).overBudget).toBe(false);
     expect(sizePosition(100, 175, 1.1).totalPremium).toBe(110); // not 110.00000000000001
     expect(sizePosition(3 * 0.07 * 100, 10, 0.07).contracts).toBe(3);
+  });
+});
+
+describe('defaultStrike', () => {
+  it('is $5 away for ordinary prices', () => {
+    expect(defaultStrike(175.4, true)).toBe(180);
+    expect(defaultStrike(175.4, false)).toBe(170);
+  });
+
+  it('stays close to a cheap stock and above zero (regression: a $3 put got -$2)', () => {
+    expect(defaultStrike(3, false)).toBe(2.85);
+    expect(defaultStrike(3, true)).toBe(3.15);
+    expect(defaultStrike(20, true)).toBe(21);
+    expect(defaultStrike(0.01, false)).toBe(0.01);
   });
 });
 

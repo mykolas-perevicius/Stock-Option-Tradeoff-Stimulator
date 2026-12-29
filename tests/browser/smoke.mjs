@@ -125,6 +125,15 @@ for (const [name, viewport] of Object.entries({
     }
   });
 
+  await part('tabs by keyboard', async () => {
+    await open(PARAMS);
+    await page.getByRole('tab', { name: 'Risk/Reward' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    check(await page.getByRole('tabpanel', { name: 'Greeks' }).count() === 1, 'tabs: arrow keys and Enter should open Greeks');
+  });
+
   await part('losses on the chart axes', async () => {
     await open(PARAMS);
     const axis = await page.locator('.recharts-yAxis').first().textContent();
@@ -149,6 +158,7 @@ for (const [name, viewport] of Object.entries({
       fits: await b.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       ...(await b.boundingBox()),
     })));
+    check(/^\d+(\.\d{1,2})?$/.test(await page.getByLabel('What if IV is...').inputValue()), 'scenario: the volatility is not a tidy number');
     check(boxes.length >= 13, `scenario: found only ${boxes.length} quick buttons`);
     boxes.forEach((a, i) => {
       check(a.fits, `scenario: "${a.text}" doesn't fit its button`);
@@ -157,6 +167,40 @@ for (const [name, viewport] of Object.entries({
         check(apart, `scenario: "${a.text}" overlaps "${b.text}"`);
       }
     });
+  });
+
+  await part('fewer days while on Scenarios', async () => {
+    await open(PARAMS);
+    await page.getByRole('tab', { name: 'Scenarios' }).click();
+    await page.getByLabel('What if days left...').waitFor();
+    await page.getByLabel('Days to Expiry').fill('10');
+    check(await page.getByLabel('What if days left...').inputValue() === '10', 'scenario: keeps more days than the option has left');
+    check(!/in -\d+ days/.test(await page.innerText('main')), 'scenario: goes back in time');
+  });
+
+  await part('cheap stock', async () => {
+    market.price = 3;
+    await open(PARAMS.replace('type=call', 'type=put'));
+    await button('TSLA').click();
+    await page.getByText('Live', { exact: true }).waitFor();
+    check(await page.getByLabel('Strike Price $').inputValue() === '2.85', `cheap stock: strike ${await page.getByLabel('Strike Price $').inputValue()} for a $3 put`);
+    await checkPage('a $3 stock');
+    market.price = 180;
+  });
+
+  await part('blocked storage', async () => {
+    const blocked = await context.newPage();
+    watch(blocked);
+    await blocked.addInitScript(() => {
+      Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
+    });
+    await blocked.goto(`${base}${PARAMS}&sym=AAPL`);
+    await button('Track this trade', blocked).click();
+    await blocked.getByText("didn't let the page save this trade").waitFor();
+    await button(/yfinance/, blocked).click();
+    await button(/Finnhub/, blocked).click();
+    await blocked.getByText('Needs API Key').first().waitFor();
+    await blocked.close();
   });
 
   await part('small budget', async () => {

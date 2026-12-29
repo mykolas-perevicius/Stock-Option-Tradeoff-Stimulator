@@ -99,6 +99,15 @@ export function requiresApiKey(providerId) {
   return info?.requiresApiKey ?? true;
 }
 
+// With storage full or blocked, a choice still counts until the page closes.
+function remember(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    console.warn('Could not save a setting in this browser:', error.message);
+  }
+}
+
 /**
  * Get stored API keys from localStorage
  * @returns {object} Map of provider ID to API key
@@ -106,7 +115,7 @@ export function requiresApiKey(providerId) {
 export function getStoredApiKeys() {
   try {
     const stored = localStorage.getItem(API_KEYS_STORAGE_KEY);
-    return stored ? JSON.parse(stored) : {};
+    return (stored && JSON.parse(stored)) || {};
   } catch {
     return {};
   }
@@ -120,7 +129,7 @@ export function getStoredApiKeys() {
 export function storeApiKey(providerId, apiKey) {
   const keys = getStoredApiKeys();
   keys[providerId] = apiKey;
-  localStorage.setItem(API_KEYS_STORAGE_KEY, JSON.stringify(keys));
+  remember(API_KEYS_STORAGE_KEY, JSON.stringify(keys));
 }
 
 /**
@@ -130,7 +139,7 @@ export function storeApiKey(providerId, apiKey) {
 export function removeApiKey(providerId) {
   const keys = getStoredApiKeys();
   delete keys[providerId];
-  localStorage.setItem(API_KEYS_STORAGE_KEY, JSON.stringify(keys));
+  remember(API_KEYS_STORAGE_KEY, JSON.stringify(keys));
 }
 
 /**
@@ -150,7 +159,7 @@ export function getStoredProvider() {
  * @param {string} providerId - Provider identifier
  */
 export function storeProvider(providerId) {
-  localStorage.setItem(PROVIDER_STORAGE_KEY, providerId);
+  remember(PROVIDER_STORAGE_KEY, providerId);
 }
 
 /**

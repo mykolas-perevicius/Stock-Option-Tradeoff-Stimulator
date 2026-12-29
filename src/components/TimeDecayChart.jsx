@@ -47,7 +47,9 @@ export default function TimeDecayChart({
     const points = [];
     const step = (maxPrice - minPrice) / 50;
 
-    for (let price = minPrice; price <= maxPrice; price += step) {
+    // Counted, because a step of zero would never reach the end.
+    for (let i = 0; i <= 50; i++) {
+      const price = minPrice + i * step;
       const currentOptionPrice = optionPrice(price, strikePrice, T, r, sigma, isCall);
       const optionPL = optionProfit(currentOptionPrice, { premium, optionShares, optionPosition });
 

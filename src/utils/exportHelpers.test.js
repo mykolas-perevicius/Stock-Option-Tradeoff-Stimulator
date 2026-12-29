@@ -56,6 +56,11 @@ describe('parseURLParams', () => {
     expect(parseURLParams().daysToExpiry).toBe(3650);
   });
 
+  it('rounds a fraction of a day', () => {
+    setSearch('?s=100&d=30.6');
+    expect(parseURLParams().daysToExpiry).toBe(31);
+  });
+
   it('rejects NaN literally and falls back to default', () => {
     setSearch('?s=NaN');
     expect(parseURLParams().currentPrice).toBe(100);

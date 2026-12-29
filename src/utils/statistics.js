@@ -192,8 +192,8 @@ export function calculateStats(chartData, params) {
     probOption100: Math.round(probOption100 * 10) / 10,
 
     // Risk-adjusted metrics - Basic Sharpe (EV / VaR)
-    stockSharpe: stockLossProb > 0 ? Math.round((stockEV / Math.abs(stockVaR95)) * 100) / 100 : 0,
-    optionSharpe: optionLossProb > 0 ? Math.round((optionEV / Math.abs(optionVaR95)) * 100) / 100 : 0,
+    stockSharpe: stockLossProb > 0 && stockVaR95 !== 0 ? Math.round((stockEV / Math.abs(stockVaR95)) * 100) / 100 : 0,
+    optionSharpe: optionLossProb > 0 && optionVaR95 !== 0 ? Math.round((optionEV / Math.abs(optionVaR95)) * 100) / 100 : 0,
 
     // Sortino Ratio (EV / Downside Deviation) - only considers negative returns
     stockSortino: stockLossProb > 0 && stockLossSum < 0
@@ -366,7 +366,8 @@ export function formatCurrency(val, includeSign = true) {
  * Format percentage values
  */
 export function formatPercent(val, decimals = 1) {
-  return `${val.toFixed(decimals)}%`;
+  const text = val.toFixed(decimals);
+  return `${Number(text) === 0 ? text.replace('-', '') : text}%`; // no "-0.0%"
 }
 
 /**

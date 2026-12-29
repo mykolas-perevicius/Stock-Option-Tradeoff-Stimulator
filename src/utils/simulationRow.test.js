@@ -31,6 +31,16 @@ describe('saved setups', () => {
     expect(simulationToState({ ...old, axis_settings: null }).optionPosition).toBe('long');
   });
 
+  it('never open with prices or amounts of zero or less', () => {
+    const loaded = simulationToState({ current_price: 0, strike_price: -5, days_to_expiry: 0, market_iv: 'x', investment_amount: -1, risk_free_rate: 0 });
+    expect(loaded.currentPrice).toBe(175);
+    expect(loaded.strikePrice).toBe(180);
+    expect(loaded.daysToExpiry).toBe(30);
+    expect(loaded.marketIV).toBe(28);
+    expect(loaded.investmentAmount).toBe(10000);
+    expect(loaded.riskFreeRate).toBe(0); // zero is a real rate
+  });
+
   it('ignore a damaged chart range', () => {
     expect(simulationToState({ axis_settings: { minPrice: 'x', maxPrice: 200 } }).axisSettings).toBeNull();
   });

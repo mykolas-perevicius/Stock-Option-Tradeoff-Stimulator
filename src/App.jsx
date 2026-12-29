@@ -7,7 +7,8 @@ import { calcAllGreeks } from './utils/greeks';
 import { stockProbability, generatePriceRange, priceAtSigma } from './utils/probability';
 import { calculateStats, generateDistributionData, formatCurrency, formatPrice, expectedMoveToIV, ivToExpectedMove } from './utils/statistics';
 import { parseURLParams, exportToPNG, exportToCSV, exportToPDF, copyShareableURL } from './utils/exportHelpers';
-import { sizePosition } from './utils/position';
+import { defaultStrike, sizePosition } from './utils/position';
+import { canTrack } from './utils/paperTrades';
 import { getAllVolatilities as calculateAllVolatilities } from './utils/volatilityCalculations';
 
 // Components rendered immediately on first paint stay eagerly imported.
@@ -490,15 +491,15 @@ export default function App() {
     try {
       const quote = await fetchQuote(sym, { provider: selectedProvider, apiKeys });
       if (reqId !== quoteReqIdRef.current) return;
-      setCurrentPrice(Math.round(quote.price * 100) / 100);
+      const price = Math.max(0.01, Math.round(quote.price * 100) / 100);
+      setCurrentPrice(price);
       setSymbol(sym);
       setQuoteName(quote.name || '');
       setQuoteChange(quote.change || 0);
       setQuoteChangePercent(quote.changePercent || 0);
       setQuoteStatus(quote.live ? 'live' : 'fallback');
 
-      const roundedPrice = Math.round(quote.price);
-      setStrikePrice(isCall ? roundedPrice + 5 : roundedPrice - 5);
+      setStrikePrice(defaultStrike(price, isCall));
 
       const ivData = await fetchIV(sym);
       if (reqId !== quoteReqIdRef.current) return;
@@ -563,7 +564,17 @@ export default function App() {
   const trackingBlocked = !symbol ? 'Load a stock symbol to track this trade.'
     : isLoading ? 'You can track this trade once the price has loaded.'
       : quoteStatus === 'error' ? `There is no price for ${symbol} yet, so it can't be tracked.`
-        : null;
+        : !canTrack(paperTrade) ? "These numbers can't be tracked. Check the prices, days and investment above."
+          : null;
+
+  // Arrow keys move between the tabs; Enter or Space opens one.
+  const handleTabKeys = (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const tabs = [...e.currentTarget.querySelectorAll('[role="tab"]')];
+    tabs[(tabs.indexOf(document.activeElement) + step + tabs.length) % tabs.length].focus();
+  };
 
   const handleOpenTrades = useCallback(() => {
     setActiveTab('trades');
@@ -855,7 +866,7 @@ export default function App() {
         </div>
 
         {/* Tab Navigation */}
-        <div ref={tabsRef} role="tablist" aria-label="Analysis sections" className="flex flex-wrap gap-2 mb-4 border-b border-gray-800 pb-2">
+        <div ref={tabsRef} role="tablist" aria-label="Analysis sections" onKeyDown={handleTabKeys} className="flex flex-wrap gap-2 mb-4 border-b border-gray-800 pb-2">
           {[
             { id: 'analysis', label: 'Risk/Reward' },
             { id: 'compare', label: 'Compare Strikes' },
@@ -867,8 +878,10 @@ export default function App() {
           ].map((tab) => (
             <button
               key={tab.id}
+              id={`tab-${tab.id}`}
               type="button"
               role="tab"
+              aria-controls="tab-panel"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`px-4 py-2 text-sm rounded-t transition-colors ${
@@ -883,6 +896,7 @@ export default function App() {
         </div>
 
         {/* Tab Content */}
+        <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${activeTab}`}>
         {activeTab === 'analysis' && (
           <div className="space-y-4">
             <RiskRewardPanel
@@ -976,11 +990,13 @@ export default function App() {
 
         {activeTab === 'scenarios' && (
           <Suspense fallback={<TabLoader />}>
+            {/* Starts over when what it compares with changes. */}
             <ScenarioPanel
+              key={`${currentPrice} ${daysToExpiry} ${userImpliedIV}`}
               currentPrice={currentPrice}
               strikePrice={strikePrice}
               daysToExpiry={daysToExpiry}
-              impliedVol={userImpliedIV}
+              impliedVol={Math.round(userImpliedIV * 100) / 100}
               riskFreeRate={riskFreeRate}
               investmentAmount={investmentAmount}
               isCall={isCall}
@@ -1021,6 +1037,8 @@ export default function App() {
             <TradesPanel provider={selectedProvider} apiKeys={apiKeys} onOpen={handleOpenTrade} />
           </Suspense>
         )}
+
+        </div>
 
         {/* Footer */}
         <footer className="mt-8 pt-4 border-t border-gray-800 text-center text-xs text-gray-500">
