@@ -3,12 +3,14 @@ import { fetchQuote } from '../api/stockQuote';
 import { yfinanceProvider } from '../api/providers/yfinance';
 import { useLocalStore } from '../hooks/useLocalStore';
 import { formatCurrency, formatPrice } from '../utils/statistics';
-import { addDays, formatDate, marketDate } from '../utils/marketDate';
+import { formatDate, marketDate } from '../utils/marketDate';
+import { historyPeriod } from '../utils/tradeHistory';
 import {
   tradeStore, valueTrade, settlementClose, tradeSize,
   entryDate, expiryDate, daysLeft, isExpired,
 } from '../utils/paperTrades';
 import Outcome, { tone } from './Outcome';
+import TradeChart from './TradeChart';
 
 /**
  * Paper trades and what they are worth now.
@@ -21,11 +23,15 @@ export default function TradesPanel({ provider, apiKeys, onOpen }) {
   const [prices, setPrices] = useState({});
   // Trades whose closing price couldn't be fetched, by id.
   const [unsettled, setUnsettled] = useState({});
+  // Daily prices for the charts by historyKey: bars or 'failed'.
+  const [histories, setHistories] = useState({});
   const [round, setRound] = useState(0); // counts presses of Refresh
   const apiKeysRef = useRef(apiKeys);
   apiKeysRef.current = apiKeys;
 
   const openSymbols = [...new Set(trades.filter((t) => !isExpired(t, now)).map((t) => t.symbol))].sort().join(',');
+  const historyKey = (trade) => `${trade.symbol} ${historyPeriod(trade, now)}`;
+  const chartsNeed = [...new Set(trades.filter((t) => entryDate(t) < marketDate(now)).map(historyKey))].sort().join(',');
   const toSettle = trades.filter((t) => isExpired(t, now) && t.settlementPrice === undefined).map((t) => t.id).sort().join(',');
 
   useEffect(() => {
@@ -50,8 +56,7 @@ export default function TradesPanel({ provider, apiKeys, onOpen }) {
     let cancelled = false;
     const settle = async (trade) => {
       const date = expiryDate(trade);
-      const recent = date > addDays(marketDate(Date.now()), -350);
-      const history = await yfinanceProvider.fetchHistory(trade.symbol, recent ? '1y' : '5y');
+      const history = await yfinanceProvider.fetchHistory(trade.symbol, historyPeriod(trade));
       const settlementPrice = settlementClose(history.ohlcData, date);
       if (settlementPrice === null) throw new Error(`No close for ${trade.symbol} on ${date} yet`);
       // It may have been removed, here or in another tab, while this loaded.
@@ -68,6 +73,23 @@ export default function TradesPanel({ provider, apiKeys, onOpen }) {
     }
     return () => { cancelled = true; };
   }, [toSettle, round]);
+
+  // One after another: the free backend handles few requests at a time.
+  useEffect(() => {
+    if (!chartsNeed) return;
+    let cancelled = false;
+    const load = async () => {
+      for (const key of chartsNeed.split(',')) {
+        const cut = key.lastIndexOf(' ');
+        const result = await yfinanceProvider.fetchHistory(key.slice(0, cut), key.slice(cut + 1)).then((h) => h.ohlcData, () => 'failed');
+        if (cancelled) return;
+        // Prices that were loaded before beat none at all.
+        setHistories((prev) => ({ ...prev, [key]: result === 'failed' ? prev[key] ?? result : result }));
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [chartsNeed, round]);
 
   // A trade tracked while this tab is open is newer than the time it opened.
   useEffect(() => setNow(Date.now()), [trades.length]);
@@ -123,6 +145,7 @@ export default function TradesPanel({ provider, apiKeys, onOpen }) {
             key={v.trade.id}
             {...v}
             now={now}
+            history={histories[historyKey(v.trade)]}
             failed={v.expired ? !!unsettled[v.trade.id] : v.price === 'failed'}
             onOpen={() => onOpen(v.trade)}
             onRemove={() => remove(v.trade)}
@@ -139,14 +162,15 @@ export default function TradesPanel({ provider, apiKeys, onOpen }) {
         <p className="mt-4 text-xs text-gray-400">
           Until a trade expires, its option value is an estimate and not a real quote: Black-Scholes for the time
           left, with the volatility from the day you tracked it. An expired option is settled at the stock's
-          closing price that day. Splits, dividends, fees and early exercise aren't counted.
+          closing price that day. The charts use each day's closing price, adjusted for splits and dividends, and
+          the same estimate. In the figures above them, splits, dividends, fees and early exercise aren't counted.
         </p>
       )}
     </div>
   );
 }
 
-function TradeCard({ trade, expired, result, failed, now, onOpen, onRemove }) {
+function TradeCard({ trade, expired, price, result, history, failed, now, onOpen, onRemove }) {
   const left = daysLeft(trade, now);
   const size = tradeSize(trade);
   const type = trade.isCall ? 'call' : 'put';
@@ -206,6 +230,8 @@ function TradeCard({ trade, expired, result, failed, now, onOpen, onRemove }) {
             : failed ? "Couldn't get a live price. Try refreshing in a minute." : 'Getting the price…'}
         </p>
       )}
+
+      <TradeChart trade={trade} history={history} price={Number.isFinite(price) ? price : undefined} now={now} />
 
       <div className="flex gap-2">
         <button

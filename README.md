@@ -26,7 +26,7 @@ A full-featured, academic-grade simulator for comparing stock ownership versus o
 
 ### Try It Over Time (No Login)
 - **Price Target** - "I think it reaches $X by this date": what the stock and the option would each make there, the break-even that day and where the option beats the stock. Can be shared as a link
-- **My Trades** - Track a setup as a paper trade and come back to see how it did against the stock. Option values are estimates until expiry, then settle at the closing price
+- **My Trades** - Track a setup as a paper trade and come back to see how it did against the stock. Option values are estimates until expiry, then settle at the closing price. A small chart on each trade shows both sides since it was tracked
 - **Replay History** - Take a setup back to a day in the past year and step through what followed. Stock prices are real, option prices are modelled with the volatility known on the start date
 - **Replay Score** - Run the setup from every possible start in that year: how often the option beat the stock, with the median, the worst and the spread of results
 - **Save/Load Setups** - Save your simulation configurations with custom names, in your browser or in your account

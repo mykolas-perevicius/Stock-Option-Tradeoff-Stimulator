@@ -62,6 +62,8 @@ async function signIn(context) {
 }
 
 const newYorkDay = (time) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' }).format(time);
+/** The bars the app uses: in New York it may still be the day of the last one. */
+const finished = bars.filter((bar) => bar.date.slice(0, 10) < newYorkDay(Date.now()));
 const dayFromToday = (n) => isoDay(new Date(Date.parse(newYorkDay(Date.now())) + n * 86_400_000));
 
 /** Answer the backend's endpoints, and refuse everything else off the page. */
@@ -350,11 +352,39 @@ for (const [name, viewport] of Object.entries({
     await checkPage('My Trades');
     await shoot('trades');
 
+    check(text.includes('A chart of this trade starts tomorrow'), `trades: a new trade should say when its chart starts: ${text}`);
+
     // Opening it brings back the setup it was tracked with.
     await page.getByLabel('Strike Price $').fill('150');
     await card.getByRole('button', { name: /Open/ }).click();
     check(await page.getByLabel('Strike Price $').inputValue() === '180', 'trades: open in simulator keeps the old strike');
     check(await page.getByLabel('Stock Price $').inputValue() === '175', 'trades: open in simulator keeps the old price');
+
+    // Tracked 10 days ago, it has a chart that ends at the $180 quote. The
+    // stock side of it is simple enough to work out here.
+    const moveBack = (days) => page.evaluate((ms) => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('trade:'));
+      const trade = JSON.parse(localStorage.getItem(key));
+      trade.openedAt -= ms;
+      localStorage.setItem(key, JSON.stringify(trade));
+      return trade.openedAt;
+    }, days * 86_400_000);
+    const entry = newYorkDay(await moveBack(10));
+    const stock = [175, ...finished.filter((bar) => bar.date.slice(0, 10) > entry).map((bar) => bar.close), 180]
+      .map((price) => Math.round((10000 / 175) * (price - 175)));
+    const signed = (n) => `${n < 0 ? '-' : '+'}$${Math.abs(n).toLocaleString('en-US')}`;
+    await open(PARAMS);
+    await button('My trades (1)').click();
+    const chart = card.getByRole('img', { name: /^Profit from/ });
+    const expected = `Stock between ${signed(Math.min(...stock))} and ${signed(Math.max(...stock))}, ending at +$286.`;
+    await card.getByText('+$286').waitFor();
+    await chart.waitFor();
+    const label = await chart.getAttribute('aria-label');
+    check(label.includes(expected), `trades: the chart says "${label}" and not "${expected}"`);
+    await chart.locator('.recharts-line path').first().waitFor({ state: 'attached' });
+    await checkPage('My Trades with a chart');
+    await shoot('trades-chart');
+    await moveBack(-10);
 
     // Move it 60 days back, so that it expired 30 days ago.
     const expiry = await page.evaluate(() => {
@@ -371,6 +401,8 @@ for (const [name, viewport] of Object.entries({
     await open(PARAMS);
     await button('My trades (1)').click();
     await card.getByText('Option, settled').waitFor();
+    await chart.waitFor();
+    check((await chart.getAttribute('aria-label')).includes(`ending at ${settled}. Stock`), `trades: the chart of an expired trade should end at ${settled}: ${await chart.getAttribute('aria-label')}`);
     check((await card.innerText()).includes(settled), `trades: expired at $${close.toFixed(2)}, so expected ${settled}: ${await card.innerText()}`);
     check(await page.getByText("couldn't be read").isVisible(), 'trades: says nothing about the damaged entry');
     await shoot('trades-expired');
@@ -479,9 +511,9 @@ for (const [name, viewport] of Object.entries({
     // stock's median is simple enough to work out here.
     const score = page.getByRole('region', { name: 'Replay Score' });
     const day = (bar) => bar.date.slice(0, 10);
-    const gains = bars.slice(30).flatMap((from) => {
+    const gains = finished.slice(30).flatMap((from) => {
       const ends = isoDay(new Date(Date.parse(day(from)) + 30 * 86_400_000));
-      const to = bars.find((bar) => day(bar) >= ends);
+      const to = finished.find((bar) => day(bar) >= ends);
       return to ? [(10000 / from.close) * (to.close - from.close)] : [];
     }).sort((a, b) => a - b);
     const middle = (gains[Math.floor((gains.length - 1) / 2)] + gains[Math.ceil((gains.length - 1) / 2)]) / 2;

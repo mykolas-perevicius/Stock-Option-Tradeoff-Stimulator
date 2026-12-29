@@ -55,6 +55,7 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     ReplayScore.jsx          # The setup run from every past start, under the replay
     Outcome.jsx              # A profit in dollars and percent
     TradesPanel.jsx          # My Trades tab: paper trades valued with live quotes
+    TradeChart.jsx           # Both sides of a paper trade since its entry
     ControlPanel.jsx         # Main input controls
     AxisControls.jsx         # Chart range presets and manual controls
     ExportMenu.jsx           # Export options (PNG, CSV, PDF, URL)
@@ -77,6 +78,7 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     localSetups.js           # Saved setups in localStorage (no account needed)
     paperTrades.js           # Paper trade storage, valuation and settlement
     priceTarget.js           # Value at a price on a day, break-even, where one side leads
+    tradeHistory.js          # A paper trade's profit at every close since entry
     replay.js                # Replays: real closes, modelled option, no hindsight
     marketDate.js            # Calendar dates in New York
     position.js              # Position sizing, profit when bought or sold

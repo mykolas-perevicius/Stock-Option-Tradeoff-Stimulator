@@ -52,19 +52,11 @@ export const isExpired = (trade, now = Date.now()) => daysLeft(trade, now) < 0;
 
 export const tradeSize = (trade) => sizePosition(trade.investmentAmount, trade.entryPrice, trade.premium);
 
-/**
- * Profit of both sides with the stock at `price`.
- *
- * Until expiry the option's value is an estimate: Black-Scholes for the time
- * left, with the volatility from the day the trade was tracked. An expired
- * option is worth exactly its intrinsic value, so pass the closing price of the
- * expiry day, not today's.
- */
-export function valueTrade(trade, price, now = Date.now()) {
-  const years = Math.max(0, expiryTime(trade) - now) / YEAR_MS;
-  const optionValue = isExpired(trade, now)
-    ? intrinsicValue(price, trade.strikePrice, trade.isCall)
-    : optionPrice(price, trade.strikePrice, years, trade.riskFreeRate / 100, trade.impliedVol / 100, trade.isCall);
+/** Profit of both sides with the stock at `price` and `years` left on the option. */
+export function valueAt(trade, price, years) {
+  const optionValue = years > 0
+    ? optionPrice(price, trade.strikePrice, years, trade.riskFreeRate / 100, trade.impliedVol / 100, trade.isCall)
+    : intrinsicValue(price, trade.strikePrice, trade.isCall);
   const value = Math.round(optionValue * 100) / 100; // to the cent, like the premium
   const size = tradeSize(trade);
   const optionPL = optionProfit(value, { ...trade, optionShares: size.optionShares });
@@ -77,6 +69,18 @@ export function valueTrade(trade, price, now = Date.now()) {
     stockPL,
     stockReturn: (stockPL / trade.investmentAmount) * 100,
   };
+}
+
+/**
+ * Profit of both sides with the stock at `price`, at a moment in time.
+ *
+ * Until expiry the option's value is an estimate: Black-Scholes for the time
+ * left, with the volatility from the day the trade was tracked. An expired
+ * option is worth exactly its intrinsic value, so pass the closing price of the
+ * expiry day, not today's.
+ */
+export function valueTrade(trade, price, now = Date.now()) {
+  return valueAt(trade, price, isExpired(trade, now) ? 0 : (expiryTime(trade) - now) / YEAR_MS);
 }
 
 /**
