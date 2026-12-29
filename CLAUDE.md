@@ -197,8 +197,9 @@ const probabilityData = useMemo(() => {
 ```
 
 ### Statistics Use the Full Distribution
-Win rates, expected values and VaR come from `generateDistributionData` (±5σ),
-never from `chartData`, which only covers the visible P&L chart range.
+Win rates, averages and VaR come from `generateDistributionData`, never from
+`chartData`, which only covers the visible P&L chart range. Expected values are
+closed-form (`expectedValues`).
 
 ## Mathematical Models
 

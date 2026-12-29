@@ -3,6 +3,7 @@ import {
   calculateStats,
   generateChartData,
   generateDistributionData,
+  expectedValues,
   formatCurrency,
   formatPercent,
   formatPrice,
@@ -179,6 +180,44 @@ describe('statistics over the full distribution', () => {
     const p = setup({ sigma: 3, T: 1 });
     const stats = statsFor(p);
     expect(Math.abs(stats.stockWinProb - 100 * probAbove(175, 175, 1, 0.05, 3))).toBeLessThan(1.5);
+  });
+
+  it('expected values do not drift at 300% volatility (regression)', () => {
+    // A fair price earns the risk-free rate at any volatility: nothing at 0%,
+    // and 10,000 x (e^0.05 - 1) = 512.71 on $10,000 for a year at 5%.
+    // The old ±5σ sum gave -$227 and $274.
+    expect(statsFor(setup({ sigma: 3, T: 1, r: 0 })).stockEV).toBe(0);
+    expect(statsFor(setup({ sigma: 3, T: 1, r: 0 })).optionEV).toBeCloseTo(0, 0);
+    const p = setup({ sigma: 3, T: 1 });
+    expect(statsFor(p).stockEV).toBe(513);
+    expect(Math.abs(statsFor(p).optionEV - p.totalPremiumPaid * 0.0512711)).toBeLessThan(1);
+  });
+
+  it('average wins and losses add up to the expected value at any volatility', () => {
+    for (const [sigma, T] of [[0.28, 30 / 365], [3, 1], [5, 2]]) {
+      const p = setup({ sigma, T });
+      const points = generateDistributionData(p);
+      const sum = (key) => points.reduce((total, d) => total + d[key] * d.probability / 100, 0);
+      const exact = expectedValues(p);
+      // Within 0.1% of the money invested.
+      expect(Math.abs(sum('stockPL') - exact.stockEV)).toBeLessThan(10);
+      expect(Math.abs(sum('optionPL') - exact.optionEV)).toBeLessThan(10);
+    }
+  });
+
+  it('value at risk matches the 5% and 1% worst prices', () => {
+    // Worst 5% of prices: 175 x exp((0.05 - 0.28²/2)T - 1.644854 x 0.28√T),
+    // with T = 30/365, is 175 x 0.87709, a loss of $1,229 on $10,000.
+    // For the worst 1%, 2.326348 gives 175 x 0.83039, a loss of $1,696.
+    // The grid is 0.02σ wide, worth about $15 here.
+    const long = statsFor(setup());
+    expect(Math.abs(long.stockVaR95 - -1229)).toBeLessThan(15);
+    expect(Math.abs(long.stockVaR99 - -1696)).toBeLessThan(15);
+    // Being short loses when the price rises: 175 x 1.14216 at the top 5%.
+    const short = statsFor(setup({ stockPosition: 'short' }));
+    expect(Math.abs(short.stockVaR95 - -1422)).toBeLessThan(15);
+    // The bought call ends worthless far more than 5% of the time.
+    expect(long.optionVaR95).toBe(long.optionMaxLoss);
   });
 
   it('documents why a zoomed chart range must not be used (regression)', () => {

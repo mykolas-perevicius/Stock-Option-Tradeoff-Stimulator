@@ -1,6 +1,27 @@
 // Statistics calculations for risk/reward analysis
 import { calculateVaR, calculateExpectedShortfall, priceForReturn, probAbove, probBelow, findCrossoverPrice, stockProbability, priceAtSigma } from './probability';
-import { normalPDF, intrinsicValue } from './blackScholes';
+import { normalPDF, intrinsicValue, optionPrice } from './blackScholes';
+
+/**
+ * Expected profit of each position at expiration, in closed form.
+ *
+ * On average the stock ends at its forward price, and the option at its
+ * Black-Scholes value grown to expiration. Adding up a price grid instead cuts
+ * off the far right tail, where much of the average sits at high volatility.
+ */
+export function expectedValues({
+  currentPrice, strikePrice, T, r, sigma, sharesOwned, optionShares, totalPremiumPaid,
+  isCall = true, stockPosition = 'long', optionPosition = 'long',
+}) {
+  const growth = Math.exp(r * T);
+  const payoff = growth * optionPrice(currentPrice, strikePrice, T, r, sigma, isCall);
+  const stock = sharesOwned * currentPrice * (growth - 1);
+  const option = optionShares * payoff - totalPremiumPaid;
+  return {
+    stockEV: stockPosition === 'long' ? stock : -stock,
+    optionEV: optionPosition === 'long' ? option : -option,
+  };
+}
 
 /**
  * Calculate comprehensive statistics for stock vs options comparison
@@ -26,8 +47,7 @@ export function calculateStats(chartData, params) {
     optionPosition = 'long',
   } = params;
 
-  let stockEV = 0;
-  let optionEV = 0;
+  const { stockEV, optionEV } = expectedValues(params);
   let stockLossProb = 0;
   let optionLossProb = 0;
   let stockWinSum = 0;
@@ -42,9 +62,6 @@ export function calculateStats(chartData, params) {
 
   chartData.forEach((p) => {
     const prob = p.probability / 100;
-
-    stockEV += p.stockPL * prob;
-    optionEV += p.optionPL * prob;
 
     stockPLData.push({ pl: p.stockPL, probability: prob });
     optionPLData.push({ pl: p.optionPL, probability: prob });
@@ -285,8 +302,8 @@ export function generateChartData(params) {
 }
 
 /**
- * Generate P&L points covering the whole price distribution (±5σ), for use
- * with calculateStats. Unlike generateChartData this ignores the visible chart
+ * Generate P&L points covering the whole price distribution, for use with
+ * calculateStats. Unlike generateChartData this ignores the visible chart
  * range, so zooming the chart can't change the win rate, expected value or VaR.
  * Points are evenly spaced in σ, which stays accurate at very high volatility.
  */
@@ -305,15 +322,18 @@ export function generateDistributionData(params) {
     optionPosition = 'long',
   } = params;
 
-  const maxSigma = 5;
-  const steps = 500;
-  const dz = (2 * maxSigma) / steps;
+  // ±5σ holds all the probability. Dollar averages are weighted by price too,
+  // which moves their centre up by σ√T, so the top end moves up with it.
+  const minZ = -5;
+  const maxZ = 5 + sigma * Math.sqrt(T);
+  const steps = Math.ceil((maxZ - minZ) / 0.02);
+  const dz = (maxZ - minZ) / steps;
   const stockSign = stockPosition === 'long' ? 1 : -1;
   const optionSign = optionPosition === 'long' ? 1 : -1;
   const points = [];
 
   for (let i = 0; i < steps; i++) {
-    const z = -maxSigma + (i + 0.5) * dz;
+    const z = minZ + (i + 0.5) * dz;
     const price = priceAtSigma(currentPrice, T, r, sigma, z);
     points.push({
       price,
