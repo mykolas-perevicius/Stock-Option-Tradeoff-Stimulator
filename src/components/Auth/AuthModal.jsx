@@ -150,7 +150,7 @@ export default function AuthModal({ isOpen, onClose }) {
         </div>
 
         <p className="mt-4 text-xs text-gray-500 text-center">
-          Your API keys will be securely stored in your account.
+          API keys you enter stay in this browser.
         </p>
       </div>
     </div>

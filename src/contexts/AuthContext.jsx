@@ -72,7 +72,8 @@ export function AuthProvider({ children }) {
   const loadUserApiKeys = async (userId) => {
     try {
       const keys = await getUserApiKeys(userId);
-      const keyMap = {};
+      // Keys entered in this browser stay usable; an account key wins.
+      const keyMap = { ...getStoredApiKeys() };
       keys.forEach(({ provider, api_key }) => {
         keyMap[provider] = api_key;
       });

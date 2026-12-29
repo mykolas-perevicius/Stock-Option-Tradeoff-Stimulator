@@ -135,7 +135,7 @@ const quote = await fetchQuote('AAPL', { provider: 'yahoo', apiKeys });
 ## Supabase Database Schema
 
 ```sql
--- User API keys (encrypted storage)
+-- User API keys (plain text; the app currently keeps keys in localStorage)
 CREATE TABLE user_api_keys (
   id UUID PRIMARY KEY,
   user_id UUID REFERENCES auth.users(id),
