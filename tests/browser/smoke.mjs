@@ -178,7 +178,7 @@ for (const [name, viewport] of Object.entries({
     await broken.getByRole('tab', { name: 'Replay History' }).click();
     await broken.getByText('Something went wrong in this tab').waitFor();
     await broken.getByRole('tab', { name: 'Greeks' }).click();
-    await broken.getByText('Delta', { exact: false }).first().waitFor();
+    await broken.getByRole('tabpanel', { name: 'Greeks' }).getByText('Delta').first().waitFor();
     check(await broken.getByLabel('Strike Price $').isVisible(), 'failed tab: the inputs are gone too');
     await broken.close();
   });
