@@ -1,7 +1,7 @@
 import { createLocalStore } from './localStore';
 import { optionPrice, intrinsicValue } from './blackScholes';
 import { sizePosition, stockProfit, optionProfit } from './position';
-import { marketDate, barDate, daysBetween } from './marketDate';
+import { addDays, marketDate, barDate, daysBetween } from './marketDate';
 
 /**
  * Paper trades: a setup from the simulator, remembered with the day and prices
@@ -23,6 +23,9 @@ export const isTrade = (t) =>
 
 export const tradeStore = createLocalStore('trade:', isTrade);
 
+/** Whether a setup has numbers that a trade can be valued with. */
+export const canTrack = (trade, now = Date.now()) => isTrade({ ...trade, openedAt: now });
+
 /**
  * @param {object} trade - entryPrice, strikePrice, premium, daysToExpiry, impliedVol (%),
  *   riskFreeRate (%), investmentAmount, isCall, stockPosition, optionPosition, symbol,
@@ -38,7 +41,9 @@ export function trackTrade(trade, now = Date.now()) {
 const expiryTime = (trade) => trade.openedAt + (trade.daysToExpiry / 365) * YEAR_MS;
 
 export const entryDate = (trade) => marketDate(trade.openedAt);
-export const expiryDate = (trade) => marketDate(expiryTime(trade));
+// Counted in calendar days. Adding hours instead lands a day off when the clocks
+// change in between and the trade was tracked around midnight.
+export const expiryDate = (trade) => addDays(entryDate(trade), Math.round(trade.daysToExpiry));
 
 /** Calendar days until the expiry date. Below zero once that day is over. */
 export const daysLeft = (trade, now = Date.now()) => daysBetween(marketDate(now), expiryDate(trade));

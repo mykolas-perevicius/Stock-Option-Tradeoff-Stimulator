@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isTrade, entryDate, expiryDate, daysLeft, isExpired, valueTrade, settlementClose, tradeSize } from './paperTrades';
+import { canTrack, isTrade, entryDate, expiryDate, daysLeft, isExpired, valueTrade, settlementClose, tradeSize } from './paperTrades';
 
 const DAY = 86_400_000;
 const opened = Date.parse('2026-03-02T15:00:00Z'); // a Monday, 10:00 in New York
@@ -17,6 +17,17 @@ describe('trade dates', () => {
     expect(expiryDate(trade)).toBe('2026-04-01');
     // 02:00 UTC is still the evening before in New York.
     expect(entryDate({ ...trade, openedAt: Date.parse('2026-03-03T02:00:00Z') })).toBe('2026-03-02');
+  });
+
+  it('count calendar days when the clocks change in between (regression)', () => {
+    // 23:30 in New York on Feb 28. Thirty times 24 hours later it is already
+    // 00:30 on Mar 31 there, because Mar 8 had only 23 hours.
+    const spring = { ...trade, openedAt: Date.parse('2026-03-01T04:30:00Z') };
+    expect(entryDate(spring)).toBe('2026-02-28');
+    expect(expiryDate(spring)).toBe('2026-03-30');
+    // 00:15 on Oct 20. Nov 1 has 25 hours, so it came out as Nov 18.
+    const autumn = { ...trade, openedAt: Date.parse('2026-10-20T04:15:00Z') };
+    expect(expiryDate(autumn)).toBe('2026-11-19');
   });
 
   it('count the days left, and expire only when the expiry day is over', () => {
@@ -93,6 +104,12 @@ describe('settlementClose', () => {
 });
 
 describe('isTrade', () => {
+  it('says beforehand whether a setup can be tracked', () => {
+    const { openedAt, ...setup } = trade;
+    expect(canTrack(setup)).toBe(true);
+    expect(canTrack({ ...setup, strikePrice: -2 })).toBe(false);
+  });
+
   it('accepts a trade and rejects damaged ones', () => {
     expect(isTrade(trade)).toBe(true);
     expect(isTrade({ ...trade, settlementPrice: 186.5 })).toBe(true);

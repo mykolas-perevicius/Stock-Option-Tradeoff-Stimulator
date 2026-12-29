@@ -69,6 +69,9 @@ export default function TradesPanel({ provider, apiKeys, onOpen }) {
     return () => { cancelled = true; };
   }, [toSettle, round]);
 
+  // A trade tracked while this tab is open is newer than the time it opened.
+  useEffect(() => setNow(Date.now()), [trades.length]);
+
   const refresh = () => {
     setNow(Date.now());
     setRound((n) => n + 1);
