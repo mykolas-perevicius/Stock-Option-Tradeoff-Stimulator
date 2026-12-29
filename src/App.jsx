@@ -373,13 +373,21 @@ export default function App() {
     setAllVolatilities(vols);
   }, [marketIV, historicalData]);
 
+  // Keyed on the id because supabase-js hands out a new user object on every
+  // token refresh, which would reload the last state over what's on screen.
+  const userId = user?.id;
+  // Which user's last state has been loaded. Auto-save waits for it, so that a
+  // failed load can't end with the default inputs overwriting the saved ones.
+  const lastStateLoadedForRef = useRef(null);
+
   // Load last saved state when user logs in
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
 
     const loadUserState = async () => {
       try {
-        const lastState = await getLastState(user.id);
+        const lastState = await getLastState(userId);
+        lastStateLoadedForRef.current = userId;
         if (lastState) {
           const state = simulationToState(lastState);
           if (state) {
@@ -409,11 +417,11 @@ export default function App() {
     };
 
     loadUserState();
-  }, [user]);
+  }, [userId]);
 
   // Auto-save state (debounced) when user is logged in
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
 
     const state = {
       symbol,
@@ -430,8 +438,9 @@ export default function App() {
 
     // Debounce auto-save to avoid excessive writes
     const timer = setTimeout(async () => {
+      if (lastStateLoadedForRef.current !== userId) return;
       try {
-        await saveLastState(user.id, state);
+        await saveLastState(userId, state);
       } catch (err) {
         console.error('Auto-save failed:', err);
       }
@@ -439,7 +448,7 @@ export default function App() {
 
     return () => clearTimeout(timer);
   }, [
-    user, symbol, currentPrice, strikePrice, daysToExpiry,
+    userId, symbol, currentPrice, strikePrice, daysToExpiry,
     marketIV, riskFreeRate, investmentAmount, isCall,
     userExpectedMove, minPrice, maxPrice, minPL, maxPL
   ]);

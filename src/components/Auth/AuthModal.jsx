@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { authErrorMessage } from '../../lib/supabaseErrors';
 
 export default function AuthModal({ isOpen, onClose }) {
   const [mode, setMode] = useState('signin'); // 'signin' or 'signup'
@@ -28,7 +29,7 @@ export default function AuthModal({ isOpen, onClose }) {
         setMessage('Check your email to confirm your account!');
       }
     } catch (err) {
-      setError(err.message || 'An error occurred');
+      setError(authErrorMessage(err));
     } finally {
       setLoading(false);
     }

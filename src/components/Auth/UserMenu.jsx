@@ -5,16 +5,19 @@ export default function UserMenu({ onOpenAuth }) {
   const { user, isAuthenticated, signOut, loading, isConfigured } = useAuth();
   const [showMenu, setShowMenu] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
 
   const handleSignOut = async () => {
     setSigningOut(true);
+    setSignOutFailed(false);
     try {
       await signOut();
+      setShowMenu(false);
     } catch (error) {
       console.error('Sign out error:', error);
+      setSignOutFailed(true);
     } finally {
       setSigningOut(false);
-      setShowMenu(false);
     }
   };
 
@@ -79,6 +82,9 @@ export default function UserMenu({ onOpenAuth }) {
               >
                 {signingOut ? 'Signing out...' : 'Sign Out'}
               </button>
+              {signOutFailed && (
+                <p className="px-3 py-1 text-xs text-gray-400">Couldn't sign out. Please try again later.</p>
+              )}
             </div>
           </div>
         </>

@@ -6,6 +6,7 @@ import {
   deleteSimulation,
   simulationToState,
 } from '../lib/supabase';
+import { setupErrorMessage } from '../lib/supabaseErrors';
 
 /**
  * SavedSetups - Dropdown for managing saved simulation setups
@@ -19,7 +20,8 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   const [newName, setNewName] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null); // shown in the save dialog
+  const [listError, setListError] = useState(null); // shown above the list
 
   // Load setups when user logs in
   useEffect(() => {
@@ -33,11 +35,13 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
   const loadSetups = async () => {
     if (!user) return;
     setLoading(true);
+    setListError(null);
     try {
       const data = await getUserSimulations(user.id);
       setSetups(data);
     } catch (err) {
       console.error('Failed to load setups:', err);
+      setListError(setupErrorMessage(err, "Couldn't load your setups. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -66,7 +70,8 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
       setShowSaveDialog(false);
       setNewName('');
     } catch (err) {
-      setError(err.message);
+      console.error('Failed to save setup:', err);
+      setError(setupErrorMessage(err, "Couldn't save this setup. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -90,6 +95,7 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
       await loadSetups();
     } catch (err) {
       console.error('Failed to delete setup:', err);
+      setListError(setupErrorMessage(err, "Couldn't delete that setup. Please try again."));
     }
   };
 
@@ -124,10 +130,13 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
 
           {/* Setups list */}
           <div className="max-h-64 overflow-y-auto">
+            {listError && (
+              <p className="p-3 text-center text-red-400 text-sm">{listError}</p>
+            )}
             {loading ? (
               <div className="p-4 text-center text-gray-400 text-sm">Loading...</div>
             ) : setups.length === 0 ? (
-              <div className="p-4 text-center text-gray-400 text-sm">No saved setups yet</div>
+              !listError && <div className="p-4 text-center text-gray-400 text-sm">No saved setups yet</div>
             ) : (
               setups.map((setup) => (
                 <div

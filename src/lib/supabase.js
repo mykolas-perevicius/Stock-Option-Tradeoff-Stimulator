@@ -3,10 +3,25 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-// Create Supabase client only if credentials are configured
-export const supabase = supabaseUrl && supabaseAnonKey
-  ? createClient(supabaseUrl, supabaseAnonKey)
-  : null;
+const REQUEST_TIMEOUT = 10000;
+
+// Browsers can wait minutes on a dead connection, and supabase-js sets no limit.
+const fetchWithTimeout = (input, init) =>
+  fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT) });
+
+// Create Supabase client only if credentials are configured. createClient
+// throws on a malformed URL, which at import time would blank the whole page.
+const createSupabaseClient = () => {
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+  try {
+    return createClient(supabaseUrl, supabaseAnonKey, { global: { fetch: fetchWithTimeout } });
+  } catch (err) {
+    console.error('Supabase is misconfigured:', err.message);
+    return null;
+  }
+};
+
+export const supabase = createSupabaseClient();
 
 // Check if Supabase is configured
 export const isSupabaseConfigured = () => {

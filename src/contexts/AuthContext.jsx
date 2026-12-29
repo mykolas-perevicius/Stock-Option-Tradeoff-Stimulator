@@ -10,6 +10,7 @@ import {
   saveUserApiKey,
   deleteUserApiKey,
 } from '../lib/supabase';
+import { withTimeout } from '../lib/supabaseErrors';
 import {
   getStoredApiKeys,
   storeApiKey,
@@ -17,6 +18,9 @@ import {
 } from '../api/providers/index.js';
 
 const AuthContext = createContext(null);
+
+// How long the header waits for a saved session before offering sign-in.
+const SESSION_TIMEOUT = 5000;
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -32,8 +36,11 @@ export function AuthProvider({ children }) {
 
     // Get initial session. Without a catch, a Supabase outage / network
     // failure leaves `loading` stuck on true forever and any auth-gated UI
-    // (like the user menu spinner) never resolves.
-    supabase.auth.getSession()
+    // (like the user menu spinner) never resolves. It also needs a time limit:
+    // with an expired session, supabase-js retries the refresh for about 30s
+    // per call while offline. If the refresh does succeed later, the
+    // onAuthStateChange listener below still signs the user in.
+    withTimeout(supabase.auth.getSession(), SESSION_TIMEOUT)
       .then(({ data: { session } }) => {
         setUser(session?.user ?? null);
         if (session?.user) {
