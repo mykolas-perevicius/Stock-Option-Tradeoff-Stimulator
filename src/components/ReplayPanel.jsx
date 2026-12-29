@@ -6,6 +6,7 @@ import { formatCurrency, formatPercent, formatPrice } from '../utils/statistics'
 import { barDate, formatDate, marketDate } from '../utils/marketDate';
 import { VOL_WINDOW, buildReplay, finishedBars, latestFullStart, startIndexFor, startRange } from '../utils/replay';
 import Outcome from './Outcome';
+import ReplayScore from './ReplayScore';
 
 const shortDate = (date) =>
   new Date(date).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
@@ -48,7 +49,12 @@ export default function ReplayPanel({ symbol, bars, isLoading, failed, onRetry, 
   }
 
   // A new symbol starts over, with its own dates.
-  return <Player key={symbol} symbol={symbol} history={history} range={range} setup={setup} />;
+  return (
+    <>
+      <Player key={symbol} symbol={symbol} history={history} range={range} setup={setup} />
+      <ReplayScore symbol={symbol} history={history} setup={setup} />
+    </>
+  );
 }
 
 function Frame({ children }) {

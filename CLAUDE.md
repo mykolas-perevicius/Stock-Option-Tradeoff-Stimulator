@@ -52,6 +52,7 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     TrackTradeBar.jsx        # "Track this trade" button
     PriceTargetPanel.jsx     # Price Target tab: both sides at a price on a day
     ReplayPanel.jsx          # Replay History tab: a setup followed over past prices
+    ReplayScore.jsx          # The setup run from every past start, under the replay
     Outcome.jsx              # A profit in dollars and percent
     TradesPanel.jsx          # My Trades tab: paper trades valued with live quotes
     ControlPanel.jsx         # Main input controls

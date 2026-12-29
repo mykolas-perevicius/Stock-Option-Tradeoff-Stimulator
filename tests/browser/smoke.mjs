@@ -475,6 +475,28 @@ for (const [name, viewport] of Object.entries({
     check(await panel.locator('.recharts-line path').count() >= 2, 'replay: the chart has no lines');
     await shoot('replay');
 
+    // Every start from day 30 whose 30-day option expired by the last bar. The
+    // stock's median is simple enough to work out here.
+    const score = page.getByRole('region', { name: 'Replay Score' });
+    const day = (bar) => bar.date.slice(0, 10);
+    const gains = bars.slice(30).flatMap((from) => {
+      const ends = isoDay(new Date(Date.parse(day(from)) + 30 * 86_400_000));
+      const to = bars.find((bar) => day(bar) >= ends);
+      return to ? [(10000 / from.close) * (to.close - from.close)] : [];
+    }).sort((a, b) => a - b);
+    const middle = (gains[Math.floor((gains.length - 1) / 2)] + gains[Math.ceil((gains.length - 1) / 2)]) / 2;
+    const scoreText = await score.innerText();
+    const signed = (n) => `${Math.round(n) < 0 ? '-' : '+'}${usd(n)}`;
+    for (const words of [`of ${gains.length} starts`, signed(middle), signed(gains[0]), 'modelled', "aren't independent", "doesn't predict the future"]) {
+      check(scoreText.includes(words), `score: doesn't say "${words}": ${scoreText}`);
+    }
+    const counted = await score.getByRole('table').last().locator('tbody td:last-child').allInnerTexts();
+    check(counted.reduce((sum, n) => sum + Number(n), 0) === gains.length, `score: the groups add up to ${counted.join('+')}`);
+    await page.getByLabel('Days to Expiry').fill('400');
+    await score.getByText('No past start had its 400-day option').waitFor();
+    await page.getByLabel('Days to Expiry').fill('30');
+    await score.getByText('The option beat the stock in').waitFor();
+
     const before = await page.getByLabel('Start date').inputValue();
     await button('Random day').click();
     await page.waitForFunction((old) => document.getElementById('replay-start').value !== old, before);

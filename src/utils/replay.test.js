@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildReplay, finishedBars, startRange, startIndexFor, latestFullStart } from './replay';
+import { buildReplay, finishedBars, startRange, startIndexFor, latestFullStart, median, scoreReplays } from './replay';
 import { addDays } from './marketDate';
 
 /** Weekday bars from a Monday, one per close. */
@@ -95,6 +95,58 @@ describe('buildReplay', () => {
     const flat = buildReplay(weekdays(Array(40).fill(50)), START, setup);
     expect(flat.volatility).toBe(0);
     expect(flat.steps.every((s) => Number.isFinite(s.optionPL) && Number.isFinite(s.stockPL))).toBe(true);
+  });
+});
+
+describe('scoreReplays', () => {
+  // $50 for 45 days, then one jump to $51. A price that never moved makes the
+  // at-the-money call worth the $0.01 minimum: $10,000 buys 10,000 contracts.
+  const jump = weekdays([...Array(45).fill(50), 51]);
+  const atTheMoney = { ...setup, strikePrice: 200 };
+  const counts = (score, side) => Object.fromEntries(score.groups.filter((g) => g[side]).map((g) => [g.label, g[side]]));
+
+  it('counts every start whose option expires in time', () => {
+    // Starts 30 to 40 end 5 trading days later, at days 35 to 45. Only the last
+    // one sees the jump: (1 - 0.01) x 1,000,000 against 200 shares x $1.
+    const score = scoreReplays(jump, atTheMoney);
+    expect(score.count).toBe(11);
+    expect(score.optionWins).toBe(1);
+    expect(score.option.median).toBeCloseTo(-10000, 6);
+    expect(score.stock.median).toBe(0);
+    expect(score.option.worst.optionPL).toBeCloseTo(-10000, 6);
+    expect(score.stock.worst.stockPL).toBe(0);
+    expect(counts(score, 'option')).toEqual({ 'Made over 100%': 1, 'Lost 50 to 100%': 10 });
+    expect(counts(score, 'stock')).toEqual({ 'Within 5%': 11 });
+    // Feb 16 to Mar 9 is 21 days, which holds three separate weeks.
+    expect(score.firstStart).toBe('2026-02-16');
+    expect(score.separate).toBe(3);
+  });
+
+  it('turns around for sold positions', () => {
+    const score = scoreReplays(jump, { ...atTheMoney, optionPosition: 'short' });
+    expect(score.optionWins).toBe(10);
+    expect(score.option.worst.optionPL).toBeCloseTo(-990000, 4);
+    expect(score.option.worst.startDate).toBe('2026-03-02');
+    expect(counts(score, 'option')['Lost over 100%']).toBe(1);
+  });
+
+  it('agrees with following each start day by day', () => {
+    const score = scoreReplays(bars, setup);
+    const ends = [30, 31, 32, 33, 34, 35].map((start) => buildReplay(bars, start, setup).steps.at(-1));
+    expect(score.count).toBe(6);
+    expect(score.optionWins).toBe(ends.filter((end) => end.optionPL > end.stockPL).length);
+    expect(score.option.worst.optionPL).toBe(Math.min(...ends.map((end) => end.optionPL)));
+    expect(score.stock.worst.stockPL).toBe(Math.min(...ends.map((end) => end.stockPL)));
+  });
+
+  it('is empty when no option would have expired yet', () => {
+    expect(scoreReplays(bars, { ...setup, daysToExpiry: 90 })).toBeNull();
+    expect(scoreReplays(bars.slice(0, 20), setup)).toBeNull();
+  });
+
+  it('takes the middle of an even count', () => {
+    expect(median([10, 1, 3, 2])).toBe(2.5);
+    expect(median([5, 1, 3])).toBe(3);
   });
 });
 
