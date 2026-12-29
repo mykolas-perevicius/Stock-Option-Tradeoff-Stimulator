@@ -1,0 +1,68 @@
+name: options
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "3"}
+x-health: &health
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 20s
+
+services:
+  prices:
+    <<: *defaults
+    image: options-prices:${RELEASE:-local}
+    build: ../backend
+    environment:
+      EXTRA_CORS_ORIGINS: ${EXTRA_CORS_ORIGINS:-}
+      OPENBLAS_NUM_THREADS: "1"
+    mem_limit: 512m
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]
+
+  ai:
+    <<: *defaults
+    image: options-ai:${RELEASE:-local}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: ai
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+    mem_limit: 128m
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+
+  web:
+    environment:
+      NO_PROXY: "prices,ai,localhost,127.0.0.1"
+    <<: *defaults
+    image: options-web:${RELEASE:-local}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: web
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+    mem_limit: 96m
+    networks:
+      default:
+      edge:
+        aliases: [options-site]
+    depends_on:
+      prices: {condition: service_healthy}
+      ai: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-Y", "off", "-qO", "/dev/null", "http://127.0.0.1:8080/"]
+
+networks:
+  edge:
+    external: true
+    name: shared-edge
