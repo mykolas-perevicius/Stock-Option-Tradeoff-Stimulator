@@ -1,5 +1,6 @@
 // Greeks calculations for options
 import { normalCDF, normalPDF, calcD1, calcD2 } from './blackScholes';
+import { formatPrice } from './statistics';
 
 /**
  * Calculate Delta - rate of change of option price with respect to stock price
@@ -120,11 +121,11 @@ export function formatGreek(name, value) {
     case 'gamma':
       return value.toFixed(4);
     case 'theta':
-      return `$${value.toFixed(2)}/day`;
+      return `${formatPrice(value)}/day`;
     case 'vega':
-      return `$${value.toFixed(2)}/1%`;
+      return `${formatPrice(value)}/1%`;
     case 'rho':
-      return `$${value.toFixed(2)}/1%`;
+      return `${formatPrice(value)}/1%`;
     default:
       return value.toFixed(4);
   }

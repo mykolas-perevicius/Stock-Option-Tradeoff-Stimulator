@@ -1,6 +1,7 @@
 /**
  * Export utilities for charts, data, and reports
  */
+import { formatGreek } from './greeks';
 
 /**
  * Export chart as PNG image
@@ -153,11 +154,11 @@ export async function exportToPDF(reportData, filename = 'options-report.pdf') {
       doc.setFontSize(10);
       doc.setTextColor(55, 65, 81);
       const greekLines = [
-        `Delta: ${greeks.delta.toFixed(4)}`,
-        `Gamma: ${greeks.gamma.toFixed(4)}`,
-        `Theta: $${greeks.theta.toFixed(2)}/day`,
-        `Vega: $${greeks.vega.toFixed(2)}/1%`,
-        `Rho: $${greeks.rho.toFixed(2)}/1%`,
+        `Delta: ${formatGreek('delta', greeks.delta)}`,
+        `Gamma: ${formatGreek('gamma', greeks.gamma)}`,
+        `Theta: ${formatGreek('theta', greeks.theta)}`,
+        `Vega: ${formatGreek('vega', greeks.vega)}`,
+        `Rho: ${formatGreek('rho', greeks.rho)}`,
       ];
       greekLines.forEach((line) => {
         doc.text(line, 25, y);

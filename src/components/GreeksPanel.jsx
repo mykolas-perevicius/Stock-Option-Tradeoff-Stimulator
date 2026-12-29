@@ -25,7 +25,6 @@ export default function GreeksPanel({
       color: greeks.delta >= 0 ? 'text-green-400' : 'text-red-400',
       barColor: greeks.delta >= 0 ? 'bg-green-500' : 'bg-red-500',
       max: 1,
-      format: (v) => v.toFixed(4),
     },
     {
       name: 'gamma',
@@ -34,7 +33,6 @@ export default function GreeksPanel({
       color: 'text-blue-400',
       barColor: 'bg-blue-500',
       max: 0.1, // Typical max gamma
-      format: (v) => v.toFixed(4),
     },
     {
       name: 'theta',
@@ -43,7 +41,6 @@ export default function GreeksPanel({
       color: greeks.theta <= 0 ? 'text-red-400' : 'text-green-400',
       barColor: greeks.theta <= 0 ? 'bg-red-500' : 'bg-green-500',
       max: Math.abs(premium * 0.1), // Scale to premium
-      format: (v) => `$${v.toFixed(2)}/day`,
     },
     {
       name: 'vega',
@@ -52,7 +49,6 @@ export default function GreeksPanel({
       color: 'text-purple-400',
       barColor: 'bg-purple-500',
       max: premium * 0.5, // Scale to premium
-      format: (v) => `$${v.toFixed(2)}/1%`,
     },
     {
       name: 'rho',
@@ -61,7 +57,6 @@ export default function GreeksPanel({
       color: greeks.rho >= 0 ? 'text-cyan-400' : 'text-orange-400',
       barColor: greeks.rho >= 0 ? 'bg-cyan-500' : 'bg-orange-500',
       max: premium * 0.2, // Scale to premium
-      format: (v) => `$${v.toFixed(2)}/1%`,
     },
   ];
 
@@ -94,7 +89,7 @@ export default function GreeksPanel({
               <div className="flex justify-between items-center mb-1">
                 <span className="text-sm text-gray-300">{greek.label}</span>
                 <span className={`text-sm font-mono ${greek.color}`}>
-                  {greek.format(greek.value)}
+                  {formatGreek(greek.name, greek.value)}
                 </span>
               </div>
               <div className="w-full bg-gray-700 rounded-full h-2">

@@ -68,7 +68,7 @@ export default function ExpectedMoveCalculator({
         </div>
         {/* Quick select buttons. Labels avoid rounding collisions (e.g. 45 and
             60 both rounded to "2mo" before). */}
-        <div className="flex gap-2 mt-3">
+        <div className="flex flex-wrap gap-2 mt-3">
           {[
             { days: 7, label: '1w' },
             { days: 14, label: '2w' },

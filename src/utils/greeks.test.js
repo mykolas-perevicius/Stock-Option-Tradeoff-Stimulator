@@ -113,7 +113,7 @@ describe('calcAllGreeks', () => {
 
 describe('formatGreek', () => {
   it('formats theta as $/day', () => {
-    expect(formatGreek('theta', -0.123)).toBe('$-0.12/day');
+    expect(formatGreek('theta', -0.123)).toBe('-$0.12/day');
   });
 
   it('formats delta to 4 decimals', () => {
