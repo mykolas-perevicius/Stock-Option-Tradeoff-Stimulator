@@ -28,6 +28,11 @@ jobs:
   browser:
     needs: test
     runs-on: ubuntu-latest
+    # Switches accounts on. The browser test answers every request itself, so
+    # neither of these has to exist.
+    env:
+      VITE_SUPABASE_URL: https://smoke-test.supabase.co
+      VITE_SUPABASE_ANON_KEY: not-a-real-key
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

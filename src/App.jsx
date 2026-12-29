@@ -45,7 +45,7 @@ import SavedSetups from './components/SavedSetups';
 import TrackTradeBar from './components/TrackTradeBar';
 import { useAuth } from './contexts/AuthContext';
 import { saveLastState, getLastState } from './lib/supabase';
-import { simulationToState } from './utils/simulationRow';
+import { isSameSetup, simulationToState } from './utils/simulationRow';
 
 // Data
 import { presets, getPresetById } from './data/presets';
@@ -355,6 +355,9 @@ export default function App() {
     setQuoteChange(0);
   }, [cancelPendingQuote]);
 
+  // The setup of the shared link this page was opened from, if any
+  const linkedSetupRef = useRef(null);
+
   // Load URL parameters and initialize on mount
   useEffect(() => {
     // Load Groq API key from localStorage
@@ -362,17 +365,14 @@ export default function App() {
 
     const urlParams = parseURLParams();
     if (urlParams) {
-      setCurrentPrice(urlParams.currentPrice);
-      setStrikePrice(urlParams.strikePrice);
-      setDaysToExpiry(urlParams.daysToExpiry);
-      setMarketIV(urlParams.impliedVol);
-      setRiskFreeRate(urlParams.riskFreeRate);
-      setInvestmentAmount(urlParams.investmentAmount);
-      setIsCall(urlParams.isCall);
-      setSymbol(urlParams.symbol || ''); // or a link to a made-up stock opens as AAPL
-      if (urlParams.stockPosition) setStockPosition(urlParams.stockPosition);
-      if (urlParams.optionPosition) setOptionPosition(urlParams.optionPosition);
-      if (urlParams.userExpectedMove != null) setUserExpectedMove(urlParams.userExpectedMove);
+      const { impliedVol, ...setup } = urlParams;
+      linkedSetupRef.current = {
+        ...setup,
+        marketIV: impliedVol,
+        symbol: setup.symbol || '', // or a link to a made-up stock opens as AAPL
+        axisSettings: null,
+      };
+      applyState(linkedSetupRef.current);
     } else {
       // Load default quote on mount
       handleLoadQuote('AAPL');
@@ -428,6 +428,11 @@ export default function App() {
   // Load last saved state when user logs in
   useEffect(() => {
     if (!userId) return;
+    if (linkedSetupRef.current) {
+      // Whoever opens a link came for what it shows, not for their last session.
+      lastStateLoadedForRef.current = userId;
+      return;
+    }
     let cancelled = false; // set when the account changes before the reply
 
     const loadUserState = async () => {
@@ -468,6 +473,8 @@ export default function App() {
   // Auto-save state (debounced) when user is logged in
   useEffect(() => {
     if (!userId) return;
+    // Just looking at a link doesn't replace the last session.
+    if (linkedSetupRef.current && isSameSetup(linkedSetupRef.current, currentState)) return;
 
     // Debounce auto-save to avoid excessive writes
     const timer = setTimeout(async () => {

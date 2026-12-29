@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stateToSimulation, simulationToState } from './simulationRow';
+import { isSameSetup, stateToSimulation, simulationToState } from './simulationRow';
 
 const state = {
   symbol: 'AAPL', currentPrice: 175, strikePrice: 180, daysToExpiry: 30, marketIV: 28,
@@ -14,6 +14,12 @@ describe('saved setups', () => {
     expect(roundTrip(state)).toEqual(state);
     const bought = { ...state, stockPosition: 'long', optionPosition: 'long' };
     expect(roundTrip(bought)).toEqual(bought);
+  });
+
+  it('are the same setup in another chart range, and not with another number', () => {
+    expect(isSameSetup(state, { ...state, axisSettings: null })).toBe(true);
+    expect(isSameSetup(state, { ...state, strikePrice: 181 })).toBe(false);
+    expect(isSameSetup(state, { ...state, optionPosition: 'long' })).toBe(false);
   });
 
   it('keep the direction without a chart range', () => {

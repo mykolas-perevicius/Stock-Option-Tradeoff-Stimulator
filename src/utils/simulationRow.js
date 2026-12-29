@@ -21,6 +21,12 @@ export const stateToSimulation = (state) => ({
   },
 });
 
+/** Whether two states hold the same setup, whatever their chart range. */
+export const isSameSetup = (a, b) => {
+  const key = (state) => JSON.stringify({ ...stateToSimulation(state), axis_settings: [state.stockPosition, state.optionPosition] });
+  return key(a) === key(b);
+};
+
 const finite = (raw, fallback) => {
   const n = parseFloat(raw);
   return Number.isFinite(n) ? n : fallback;

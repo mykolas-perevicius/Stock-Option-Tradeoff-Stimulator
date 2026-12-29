@@ -1,5 +1,6 @@
 // Opens the built site in a real browser and fails on errors, sideways
-// scrolling or broken basics. Run `npm run build` first.
+// scrolling or broken basics. Build first, with the VITE_SUPABASE_ settings of
+// the browser job in ci.yml: they switch accounts on.
 //
 // Nothing here uses the network: every request that leaves the page is answered
 // below, so results don't depend on the market or on the backend being awake.
@@ -27,10 +28,44 @@ for (let n = 365; n >= 1; n--) {
   bars.push({ date: `${isoDay(day)}T00:00:00-05:00`, open: close - 1, high: close + 2, low: close - 2, close, volume: 1000 });
 }
 
+const LAST_SESSION = {
+  id: 'row-1', user_id: 'user-1', name: '__last_state__', symbol: null, current_price: 300, strike_price: 310,
+  days_to_expiry: 45, market_iv: 50, risk_free_rate: 4, investment_amount: 5000, is_call: true,
+  user_expected_move: null, axis_settings: null,
+};
+
+/** The account database: one saved last session, and a list of what the page saves. */
+function answerAccount(route, query, pathname, market) {
+  const request = route.request();
+  const headers = {
+    'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*',
+  };
+  if (request.method() === 'OPTIONS') return route.fulfill({ status: 200, headers });
+  if (!pathname.endsWith('/user_simulations')) return route.fulfill({ json: [], headers });
+  if (request.method() !== 'GET') {
+    market.saves.push(request.postDataJSON());
+    return route.fulfill({ status: 201, headers });
+  }
+  return route.fulfill({ json: query.get('name') === 'eq.__last_state__' ? LAST_SESSION : [], headers });
+}
+
+/** Sign a browser context in, the way supabase-js keeps a session. */
+async function signIn(context) {
+  const part = (data) => Buffer.from(JSON.stringify(data)).toString('base64url');
+  const expires_at = Math.floor(Date.now() / 1000) + 86_400;
+  const user = { id: 'user-1', email: 'visitor@example.com', aud: 'authenticated', app_metadata: {}, user_metadata: {} };
+  const session = {
+    access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: user.id, exp: expires_at })}.${part('fake')}`,
+    refresh_token: 'fake', token_type: 'bearer', expires_in: 86_400, expires_at, user,
+  };
+  await context.addInitScript((value) => localStorage.setItem('sb-smoke-test-auth-token', value), JSON.stringify(session));
+}
+
 /** Answer the backend's endpoints, and refuse everything else off the page. */
 async function mockNetwork(context, market) {
   await context.route((url) => url.origin !== new URL(base).origin, (route) => {
-    const { port, pathname } = new URL(route.request().url());
+    const { port, pathname, hostname, searchParams } = new URL(route.request().url());
+    if (hostname === 'smoke-test.supabase.co') return answerAccount(route, searchParams, pathname, market);
     if (port !== '8000') return route.abort();
     const [, endpoint, symbol] = pathname.split('/');
     const reply = (json, status = 200) =>
@@ -50,7 +85,7 @@ for (const [name, viewport] of Object.entries({
   desktop: { width: 1280, height: 900 },
   phone: { width: 390, height: 844 },
 })) {
-  const market = { price: 180, bars, down: false };
+  const market = { price: 180, bars, down: false, saves: [] };
   const context = await browser.newContext({ viewport, acceptDownloads: true });
   await mockNetwork(context, market);
   context.setDefaultTimeout(10_000);
@@ -167,6 +202,40 @@ for (const [name, viewport] of Object.entries({
         check(apart, `scenario: "${a.text}" overlaps "${b.text}"`);
       }
     });
+  });
+
+  await part('link while signed in', async () => {
+    const account = await browser.newContext({ viewport });
+    await mockNetwork(account, market);
+    await signIn(account);
+    const visitor = await account.newPage();
+    watch(visitor);
+    const strike = visitor.getByLabel('Strike Price $');
+    const shows = (value) => visitor.waitForFunction((wanted) =>
+      [...document.querySelectorAll('input')].some((input) => input.value === wanted), value);
+    await visitor.goto(base);
+    await shows('310'); // the last session comes back without a link
+
+    await visitor.goto(base + PARAMS);
+    await visitor.getByText('visitor@example.com').first().waitFor({ state: 'attached' });
+    market.saves.length = 0;
+    await visitor.waitForTimeout(3000); // longer than auto-save waits
+    check(await strike.inputValue() === '180', `link: the last session replaced it, strike ${await strike.inputValue()}`);
+    check(market.saves.length === 0, 'link: opening one overwrote the last session');
+    await strike.fill('185');
+    await visitor.waitForTimeout(3000);
+    check(market.saves.at(-1)?.strike_price === 185, 'link: changes made after opening one are not saved');
+    await account.close();
+  });
+
+  await part('volatility wording', async () => {
+    await open('volatility');
+    await button(/Direct IV/).click();
+    for (const [iv, words] of [['90', 'More movement than the market'], ['5', 'Less movement than the market']]) {
+      await page.getByLabel(/Your IV Forecast/).fill(iv);
+      await page.getByText(words).waitFor();
+      check(!/consider (buying|selling)/i.test(await page.innerText('body')), `volatility: gives advice at ${iv}%`);
+    }
   });
 
   await part('fewer days while on Scenarios', async () => {
