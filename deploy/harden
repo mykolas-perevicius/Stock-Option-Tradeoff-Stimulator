@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Debian/Ubuntu with systemd, stock OpenSSH and previously inactive UFW.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+guard=/var/lib/shared-server-hardening
+unit=shared-server-undo
+boot=/etc/systemd/system/shared-server-recover.service
+ssh_file=/etc/ssh/sshd_config.d/00-shared-server.conf
+apt_file=/etc/apt/apt.conf.d/99shared-server
+case ${1:-} in
+  "")
+    cat <<'PLAN'
+Preview only. No changes.
+Require a recent public-key login by a non-root sudo user and inactive UFW.
+Arm a five-minute rollback. Allow the live SSH TCP port and TCP 80/443 first.
+Deny other unsolicited inbound traffic via UFW. Leave Docker forwarding alone.
+Require public keys in OpenSSH. Test configuration and reload, keeping sessions open.
+Enable daily unattended package upgrades using the distribution's origin policy.
+Confirm from a NEW key login after testing sudo or let the changes expire.
+PLAN
+    exit 0 ;;
+  --apply|--confirm) ;;
+  *) exit 2 ;;
+esac
+fail() { echo "$*" >&2; exit 1; }
+[[ $EUID == 0 && -n ${SUDO_USER:-} && $SUDO_USER != root && -n ${SSH_CONNECTION:-} ]] ||
+  fail 'Run via sudo from a verified non-root SSH session'
+read -r peer source_ip_port local_ip ssh_port extra <<<"$SSH_CONNECTION"
+[[ $source_ip_port =~ ^[0-9]+$ && $ssh_port =~ ^[0-9]+$ && -z $extra ]] || fail 'Bad session'
+umask 077
+recent_key() {
+  journalctl -u ssh.service --since "$1" -o cat --no-pager |
+    grep -F "Accepted publickey for $SUDO_USER from $peer port $source_ip_port ssh2:" >/dev/null ||
+    fail 'No matching recent public-key login in the SSH journal'
+}
+if [[ $1 == --confirm ]]; then
+  [[ -f $guard/ready ]] || fail 'No pending changes'
+  read -r owner first since <"$guard/ready"
+  [[ $owner == "$SUDO_USER" && $first != "$source_ip_port" ]] || fail 'Use a new connection by the same owner'
+  recent_key "@$since"
+  systemctl is-active --quiet "$unit.timer" || fail 'Rollback deadline expired'
+  systemctl stop "$unit.timer"
+  systemctl is-active --quiet "$unit.service" && fail 'Rollback already running'
+  [[ -f $guard/ready && -s $ssh_file ]] || fail 'Rollback already started'
+  systemctl disable shared-server-recover.service
+  rm -f "$boot"
+  mv "$guard" "$guard.confirmed"
+  echo 'Confirmed'
+  exit
+fi
+
+recent_key '5 minutes ago'
+[[ ! -e $boot && ! -e $guard && ! -e $ssh_file && ! -e $apt_file ]] || fail 'Pending or already configured'
+for tool in ufw unattended-upgrade systemd-run journalctl sshd; do
+  command -v "$tool" >/dev/null || fail "Install $tool first"
+done
+systemctl is-active --quiet ssh.service || fail 'Requires ssh.service'
+systemctl is-enabled --quiet apt-daily-upgrade.timer || fail 'Enable apt-daily-upgrade.timer first'
+[[ $(ufw status) == "Status: inactive" ]] || fail 'Existing firewall must be reviewed manually'
+sshd -t
+sshd -T | grep -Fx "port $ssh_port" >/dev/null || fail 'Session port differs from sshd configuration'
+[[ -f $(dirname "$0")/keys-only.conf ]] || fail 'Missing SSH policy'
+mkdir -m 700 "$guard"
+cp -a /etc/ufw "$guard/ufw"
+cp -a /etc/default/ufw "$guard/default"
+cat >"$guard/undo" <<'UNDO'
+#!/bin/bash
+cd /var/lib/shared-server-hardening || exit 1
+rm -f ready /etc/ssh/sshd_config.d/00-shared-server.conf /etc/apt/apt.conf.d/99shared-server
+/usr/sbin/sshd -t && systemctl reload ssh.service
+/usr/sbin/ufw --force disable
+cp -a ufw/. /etc/ufw/
+cp -a default /etc/default/ufw
+systemctl disable shared-server-recover.service
+rm -f /etc/systemd/system/shared-server-recover.service
+mv /var/lib/shared-server-hardening /var/lib/shared-server-hardening.reverted
+UNDO
+# A reboot loses transient timers. Recover on next boot until confirmed.
+cat >"$boot" <<UNIT
+[Unit]
+Description=Revert unconfirmed shared server settings
+After=ufw.service ssh.service
+ConditionPathExists=$guard/undo
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $guard/undo
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable shared-server-recover.service
+systemd-run --unit="$unit" --on-active=5min --property=Type=oneshot --timer-property=AccuracySec=1s /bin/bash "$guard/undo"
+systemctl is-active --quiet "$unit.timer" || fail 'No rollback timer'
+trap 'systemctl start "$unit.service"' ERR
+install -m 644 "$(dirname "$0")/keys-only.conf" "$ssh_file"
+sshd -t
+effective=$(sshd -T -C "user=$SUDO_USER,addr=$peer,host=$peer,laddr=$local_ip,lport=$ssh_port")
+for line in 'pubkeyauthentication yes' 'authenticationmethods publickey' 'passwordauthentication no' 'kbdinteractiveauthentication no'; do
+  grep -Fx "$line" <<<"$effective" >/dev/null
+done
+ufw prepend allow "$ssh_port/tcp"
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw default deny incoming
+ufw --force enable
+systemctl reload ssh.service
+printf '%s\n' 'APT::Periodic::Enable "1";' 'APT::Periodic::Update-Package-Lists "1";' 'APT::Periodic::Unattended-Upgrade "1";' >"$apt_file"
+printf '%s %s %s\n' "$SUDO_USER" "$source_ip_port" "$(date +%s)" >"$guard/ready"
+echo 'Leave this terminal open. Within five minutes use a NEW key connection and sudo to run --confirm.'

@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/common.sh"
+vault=$PWD/state/vault
+[[ -s $vault/env && -s $vault/password ]] || { echo 'Configure state/vault first' >&2; exit 1; }
+opts=()
+if grep -q '^RESTIC_REPOSITORY=sftp:' "$vault/env"; then
+  [[ -s $vault/id && -s $vault/known_hosts ]] || exit 1
+  opts=(-o 'sftp.args=-i /vault/id -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/vault/known_hosts')
+elif ! grep -q '^RESTIC_REPOSITORY=s3:' "$vault/env"; then
+  echo 'Expected s3: or sftp: repository' >&2
+  exit 1
+fi
+repo() {
+  docker run --rm --memory 512m --network "${BACKUP_NETWORK:-bridge}" \
+    --env-file "$vault/env" -e RESTIC_PASSWORD_FILE=/vault/password \
+    -e GOMEMLIMIT=320MiB -e GOMAXPROCS=2 -v "$vault:/vault:ro" \
+    -v "$PWD:/kit:ro" -v shared-proxy_certs:/data:ro -v shared-proxy_settings:/config:ro \
+    "${extra[@]}" restic/restic:0.20.0 --no-cache "${opts[@]}" "$@"
+}
+extra=()
+restore() {
+  extra=(-v "$1:/out")
+  repo restore "${2:-latest}" --tag shared-server --target /out --verify
+  extra=()
+}
+drill() {
+  # Keep the restored keys in a short-lived volume.
+  scratch=$(docker volume create)
+  trap 'docker volume rm "$scratch" >/dev/null' EXIT
+  restore "$scratch"
+  docker run --rm --network none -v "$scratch:/out:ro" --entrypoint sh caddy:2-alpine \
+    -ec 'test -s /out/kit/.env && test -s /out/kit/state/active && test -d /out/data/caddy && test -d /out/kit/sites'
+  docker volume rm "$scratch" >/dev/null
+  trap - EXIT
+  echo "Restored and verified"
+}
+case ${1:-} in
+  init) repo init ;;
+  run)
+    [[ -n $current ]] || exit 1
+    docker volume inspect shared-proxy_certs shared-proxy_settings >/dev/null
+    repo backup --host shared-server --tag shared-server /data /config /kit/.env \
+      /kit/sites /kit/Edgefile /kit/edge.yaml /kit/state/active /kit/state/releases
+    drill
+    date -u +%FT%TZ > state/last-backup
+    repo forget --host shared-server --tag shared-server --keep-last 2 --keep-daily 7 \
+      --keep-weekly 4 --keep-monthly 6 --prune --max-repack-size 256M ;;
+  drill) drill ;;
+  snapshots) repo snapshots --tag shared-server ;;
+  restore)
+    [[ ${2:-} == /* && ! -e $2 ]] || { echo "Supply an unused absolute path" >&2; exit 1; }
+    mkdir -m 700 "$2"
+    restore "$2" "${3:-latest}" ;;
+  *) echo "Usage: vault init|run|drill|snapshots|restore /new/path [snapshot]" >&2; exit 2 ;;
+esac

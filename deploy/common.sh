@@ -6,8 +6,9 @@ umask 077
 mkdir -p state/releases sites
 exec 9>state/lock
 flock -n 9 || { echo "Another operation is running" >&2; exit 1; }
-current= previous=
+current='' previous=''
 if [[ -f state/active ]]; then
+  # shellcheck disable=SC2034  # previous is consumed by rollback.sh
   read -r current previous < state/active
 fi
 
@@ -28,7 +29,8 @@ start_release() {
 
 activate() {
   local next=$1
-  if ! start_release "$next"; then
+  if ! start_release "$next" ||
+     { [[ ${verify_routes:-0} == 1 ]] && ! python3 fleet.py check; }; then
     if [[ -n $current ]]; then
       echo "Restoring $current" >&2
       start_release "$current"
@@ -46,7 +48,7 @@ build_release() {
   cp compose.yaml "state/releases/$tag/"
   app "$tag" config -q
   for service in prices ai web; do
-    app "$tag" build "$service"
+    app "$tag" build "$@" "$service"
   done
   activate "$tag"
 }
