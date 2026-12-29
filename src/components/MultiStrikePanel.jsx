@@ -65,7 +65,7 @@ export default function MultiStrikePanel({
         moneyness = strikePrice < currentPrice ? 'OTM' : strikePrice > currentPrice ? 'ITM' : 'ATM';
       }
 
-      // Calculate max gain at +30% move
+      // Gain if the stock moves 30% in the option's favour
       const targetPrice = currentPrice * (isCall ? 1.3 : 0.7);
       let maxGainAtTarget;
       if (isCall) {
@@ -73,9 +73,6 @@ export default function MultiStrikePanel({
       } else {
         maxGainAtTarget = Math.max(0, strikePrice - targetPrice) * contracts * 100 - totalCost;
       }
-
-      // Simplified EV calculation
-      const ev = (probProfit / 100) * (maxGainAtTarget * 0.3) - ((100 - probProfit) / 100) * totalCost;
 
       return {
         offset,
@@ -86,7 +83,6 @@ export default function MultiStrikePanel({
         contracts,
         totalCost: Math.round(totalCost),
         probProfit: Math.round(probProfit * 10) / 10,
-        ev: Math.round(ev),
         maxGainAtTarget: Math.round(maxGainAtTarget),
         moneyness,
       };
@@ -120,12 +116,14 @@ export default function MultiStrikePanel({
 
   const colors = ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4'];
 
-  // Find best strike by probability and by EV
+  // Every strike is priced with the same volatility as the distribution, so
+  // their expected values are all close to zero and can't be ranked. Compare
+  // the odds with the payoff on a big move instead.
   const bestByProb = strikeAnalysis.reduce((best, curr) =>
     curr.probProfit > best.probProfit ? curr : best
   );
-  const bestByEV = strikeAnalysis.reduce((best, curr) =>
-    curr.ev > best.ev ? curr : best
+  const bestByPayoff = strikeAnalysis.reduce((best, curr) =>
+    curr.maxGainAtTarget > best.maxGainAtTarget ? curr : best
   );
 
   return (
@@ -161,12 +159,12 @@ export default function MultiStrikePanel({
           </p>
         </div>
         <div className="bg-gray-900 rounded-lg p-4">
-          <h4 className="text-sm font-medium text-yellow-400 mb-2">Highest Expected Value</h4>
+          <h4 className="text-sm font-medium text-yellow-400 mb-2">Biggest Payoff on a 30% {isCall ? 'Rise' : 'Drop'}</h4>
           <p className="text-2xl font-bold text-white">
-            ${bestByEV.strikePrice} ({bestByEV.label})
+            ${bestByPayoff.strikePrice} ({bestByPayoff.label})
           </p>
           <p className="text-sm text-gray-400">
-            EV: {formatCurrency(bestByEV.ev)} • {formatPercent(bestByEV.probProfit)} win rate
+            Gains {formatCurrency(bestByPayoff.maxGainAtTarget)} • {formatPercent(bestByPayoff.probProfit)} chance of any profit
           </p>
         </div>
       </div>
@@ -184,7 +182,7 @@ export default function MultiStrikePanel({
                 <th className="py-2 text-center">Contracts</th>
                 <th className="py-2 text-center">Total Cost</th>
                 <th className="py-2 text-center">P(Profit)</th>
-                <th className="py-2 text-center">Max Gain @30%</th>
+                <th className="py-2 text-center">Gain on 30% {isCall ? 'Rise' : 'Drop'}</th>
               </tr>
             </thead>
             <tbody>
@@ -193,7 +191,7 @@ export default function MultiStrikePanel({
                   key={strike.offset}
                   className={`border-b border-gray-700 ${
                     strike.offset === 0 ? 'bg-gray-800' : ''
-                  } ${strike === bestByProb || strike === bestByEV ? 'bg-blue-900/20' : ''}`}
+                  } ${strike === bestByProb || strike === bestByPayoff ? 'bg-blue-900/20' : ''}`}
                 >
                   <td className="py-2">
                     <span style={{ color: colors[idx] }} className="font-medium">
