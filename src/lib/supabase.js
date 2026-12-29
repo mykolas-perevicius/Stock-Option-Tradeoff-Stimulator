@@ -163,6 +163,22 @@ export const getLastState = async (userId) => {
 };
 
 /**
+ * Convert app state to database columns. Inverse of simulationToState.
+ */
+export const stateToSimulation = (state) => ({
+  symbol: state.symbol || null,
+  current_price: state.currentPrice,
+  strike_price: state.strikePrice,
+  days_to_expiry: state.daysToExpiry,
+  market_iv: state.marketIV,
+  risk_free_rate: state.riskFreeRate,
+  investment_amount: state.investmentAmount,
+  is_call: state.isCall,
+  user_expected_move: state.userExpectedMove,
+  axis_settings: state.axisSettings || null,
+});
+
+/**
  * Save a simulation (creates or updates)
  */
 export const saveSimulation = async (userId, name, state) => {
@@ -173,16 +189,7 @@ export const saveSimulation = async (userId, name, state) => {
     .upsert({
       user_id: userId,
       name,
-      symbol: state.symbol || null,
-      current_price: state.currentPrice,
-      strike_price: state.strikePrice,
-      days_to_expiry: state.daysToExpiry,
-      market_iv: state.marketIV,
-      risk_free_rate: state.riskFreeRate,
-      investment_amount: state.investmentAmount,
-      is_call: state.isCall,
-      user_expected_move: state.userExpectedMove,
-      axis_settings: state.axisSettings || null,
+      ...stateToSimulation(state),
       updated_at: new Date().toISOString(),
     }, {
       onConflict: 'user_id,name'

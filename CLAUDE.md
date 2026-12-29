@@ -65,6 +65,8 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     probability.js           # Log-normal distribution, VaR, expected value
     statistics.js            # Stats calculations, formatting helpers
     exportHelpers.js         # PNG, CSV, PDF, URL generation
+    volatilityCalculations.js # Realized, Parkinson, Garman-Klass, GARCH volatility
+    localSetups.js           # Saved setups in localStorage (no account needed)
   /api
     stockQuote.js            # Quote fetching with provider factory
     groqApi.js               # AI integration (optional)
@@ -80,6 +82,7 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     AuthContext.jsx          # Supabase auth context
   /lib
     supabase.js              # Supabase client
+    supabaseErrors.js        # Timeouts and plain messages for outages
   /data
     presets.js               # Preset scenarios
   App.jsx                    # Main application component (state hub)

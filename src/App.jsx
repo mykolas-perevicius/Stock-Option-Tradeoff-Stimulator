@@ -469,6 +469,7 @@ export default function App() {
       setMaxPrice(state.axisSettings.maxPrice);
       setMinPL(state.axisSettings.minPL);
       setMaxPL(state.axisSettings.maxPL);
+      userTouchedAxisRef.current = true; // or auto-focus replaces the saved range
     }
     setLastUpdated(null);
     setQuoteStatus('manual');
@@ -609,9 +610,7 @@ export default function App() {
             <p className="text-gray-500 text-[11px] sm:text-xs hidden sm:block">Black-Scholes pricing • Log-normal distribution • Academic analysis</p>
           </div>
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-            {user && (
-              <SavedSetups currentState={currentState} onLoadSetup={handleLoadSetup} />
-            )}
+            <SavedSetups currentState={currentState} onLoadSetup={handleLoadSetup} />
             <Link
               to="/volatility"
               className="px-2 sm:px-3 py-1.5 text-xs sm:text-sm bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"

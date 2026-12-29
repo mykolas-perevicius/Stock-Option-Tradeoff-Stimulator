@@ -5,16 +5,21 @@ import {
   saveSimulation,
   deleteSimulation,
   simulationToState,
+  stateToSimulation,
 } from '../lib/supabase';
 import { setupErrorMessage } from '../lib/supabaseErrors';
+import { getLocalSetups, saveLocalSetup, deleteLocalSetup } from '../utils/localSetups';
 
 /**
  * SavedSetups - Dropdown for managing saved simulation setups
- * Only visible when user is logged in
+ * Saves to the user's account when logged in, otherwise to this browser
  */
 export default function SavedSetups({ currentState, onLoadSetup }) {
   const { user } = useAuth();
-  const [setups, setSetups] = useState([]);
+  const [accountSetups, setAccountSetups] = useState([]);
+  const [localSetups, setLocalSetups] = useState(() => getLocalSetups());
+  // Checking user here too hides account setups that arrive after a sign-out.
+  const setups = [...(user ? accountSetups : []), ...localSetups];
   const [loading, setLoading] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showSaveDialog, setShowSaveDialog] = useState(false);
@@ -28,7 +33,8 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
     if (user) {
       loadSetups();
     } else {
-      setSetups([]);
+      setAccountSetups([]);
+      setListError(null);
     }
   }, [user]);
 
@@ -38,7 +44,7 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
     setListError(null);
     try {
       const data = await getUserSimulations(user.id);
-      setSetups(data);
+      setAccountSetups(data);
     } catch (err) {
       console.error('Failed to load setups:', err);
       setListError(setupErrorMessage(err, "Couldn't load your setups. Please try again."));
@@ -48,7 +54,6 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
   };
 
   const handleSave = async () => {
-    if (!user) return;
     const name = newName.trim();
     if (!name) return;
     // The auto-save key shadows whatever the user types; refuse so it doesn't
@@ -65,8 +70,13 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
     setSaving(true);
     setError(null);
     try {
-      await saveSimulation(user.id, name, currentState);
-      await loadSetups();
+      if (user) {
+        await saveSimulation(user.id, name, currentState);
+        await loadSetups();
+      } else {
+        saveLocalSetup({ name, ...stateToSimulation(currentState) });
+        setLocalSetups(getLocalSetups());
+      }
       setShowSaveDialog(false);
       setNewName('');
     } catch (err) {
@@ -85,21 +95,23 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
     }
   };
 
-  const handleDelete = async (name, e) => {
+  const handleDelete = async (setup, e) => {
     e.stopPropagation();
-    if (!user) return;
-    if (!confirm(`Delete setup "${name}"?`)) return;
+    if (!confirm(`Delete setup "${setup.name}"?`)) return;
 
     try {
-      await deleteSimulation(user.id, name);
-      await loadSetups();
+      if (setup.local) {
+        deleteLocalSetup(setup.name);
+        setLocalSetups(getLocalSetups());
+      } else {
+        await deleteSimulation(user.id, setup.name);
+        await loadSetups();
+      }
     } catch (err) {
       console.error('Failed to delete setup:', err);
       setListError(setupErrorMessage(err, "Couldn't delete that setup. Please try again."));
     }
   };
-
-  if (!user) return null;
 
   return (
     <div className="relative">
@@ -113,7 +125,7 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
       </button>
 
       {showDropdown && (
-        <div className="absolute right-0 top-full mt-2 w-72 bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-50">
+        <div className="absolute left-0 top-full mt-2 w-72 bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-50">
           <div className="p-3 border-b border-gray-700">
             <h4 className="font-semibold text-sm">Saved Setups</h4>
           </div>
@@ -148,10 +160,11 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
                     <div className="text-sm font-medium">{setup.name}</div>
                     <div className="text-xs text-gray-400">
                       {setup.symbol || 'Custom'} • ${setup.current_price} • {setup.is_call ? 'Call' : 'Put'}
+                      {setup.local && ' • This browser only'}
                     </div>
                   </div>
                   <button
-                    onClick={(e) => handleDelete(setup.name, e)}
+                    onClick={(e) => handleDelete(setup, e)}
                     className="opacity-0 group-hover:opacity-100 p-1 text-red-400 hover:text-red-300 transition-opacity"
                     title="Delete setup"
                   >
@@ -189,6 +202,9 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
               onKeyDown={(e) => e.key === 'Enter' && handleSave()}
             />
 
+            {!user && (
+              <p className="text-gray-400 text-xs mb-2">Saved in this browser only.</p>
+            )}
             {error && (
               <p className="text-red-400 text-xs mb-2">{error}</p>
             )}
