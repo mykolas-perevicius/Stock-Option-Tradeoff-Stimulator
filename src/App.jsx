@@ -40,8 +40,8 @@ const AIInterpretation = lazy(() => import('./components/AIInterpretation'));
 function ChartsLoader() {
   return (
     <div role="status" aria-label="Loading the charts" className="space-y-4">
-      <div className="bg-gray-900 rounded-lg min-h-[446px]" />
-      <div className="bg-gray-900 rounded-lg min-h-[540px] sm:min-h-[490px]" />
+      <div className="bg-gray-900 rounded-lg min-h-[466px] sm:min-h-[446px]" />
+      <div className="bg-gray-900 rounded-lg min-h-[596px] sm:min-h-[472px]" />
       <div className="bg-gray-900 rounded-lg min-h-[330px] sm:min-h-[300px]" />
     </div>
   );

@@ -194,8 +194,8 @@ function Results({ name, setup, price, days, date }) {
       </div>
 
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 mb-3 text-sm">
-        <Fact name="Option makes money (break-even)">{describeRanges(profits)}</Fact>
-        <Fact name="Option matches or beats the stock">{describeRanges(beatsStock)}</Fact>
+        <Fact name="Option's break-even">{describeRanges(profits)}</Fact>
+        <Fact name="To beat the stock">{describeRanges(beatsStock)}</Fact>
         <Fact name={`Option value then${isExpiry ? '' : ' (modelled)'}`}>
           {formatPrice(optionValue)}, now {formatPrice(setup.premium)}
         </Fact>
@@ -206,7 +206,7 @@ function Results({ name, setup, price, days, date }) {
         role="img"
         aria-label={`Profit on ${formatDate(date)} by stock price. The option makes money ${describeRanges(profits)} and beats the stock ${describeRanges(beatsStock)}.`}
       >
-        <ResponsiveContainer width="100%" height={210}>
+        <ResponsiveContainer width="100%" height={180}>
           <LineChart data={chart.points} margin={{ top: 16, right: 16, left: 4, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
             <XAxis

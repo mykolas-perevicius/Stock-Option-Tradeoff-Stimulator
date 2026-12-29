@@ -6,10 +6,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
 const LIMITS = {
-  firstLoad: 170, // the scripts index.html asks for: what a visitor waits for
+  firstLoad: 155, // the scripts index.html asks for: what a visitor waits for
   styles: 8,
-  tab: 8, // each tab or page, on top of what is shared
-  page: 12,
+  tab: 6, // each tab or page, on top of what is shared
+  page: 11,
 };
 // Only downloaded when something needs them.
 const LATER = ['vendor-charts', 'mainCharts', 'jspdf', 'html2canvas', 'ReplayPanel', 'TradesPanel', 'PriceTargetPanel'];
