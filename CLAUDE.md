@@ -49,6 +49,8 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     TimeDecayChart.jsx       # Theta decay visualization
     ScenarioPanel.jsx        # What-if analysis
     MultiStrikePanel.jsx     # Multi-strike comparison
+    TrackTradeBar.jsx        # "Track this trade" button
+    TradesPanel.jsx          # My Trades tab: paper trades valued with live quotes
     ControlPanel.jsx         # Main input controls
     AxisControls.jsx         # Chart range presets and manual controls
     ExportMenu.jsx           # Export options (PNG, CSV, PDF, URL)
@@ -67,7 +69,11 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     simulationRow.js         # Saved setup rows to app state and back
     exportHelpers.js         # PNG, CSV, PDF, URL generation
     volatilityCalculations.js # Realized, Parkinson, Garman-Klass, GARCH volatility
+    localStore.js            # Safe lists in localStorage, one key per item
     localSetups.js           # Saved setups in localStorage (no account needed)
+    paperTrades.js           # Paper trade storage, valuation and settlement
+    marketDate.js            # Calendar dates in New York
+    position.js              # Position sizing, profit when bought or sold
   /api
     stockQuote.js            # Quote fetching with provider factory
     groqApi.js               # AI integration (optional)

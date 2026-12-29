@@ -210,6 +210,72 @@ for (const [name, viewport] of Object.entries({
     check(damaged[0] === 'null' && damaged[1] === '{"name":"cut', 'setups: damaged entries were changed');
   });
 
+  await part('paper trades', async () => {
+    const card = page.getByRole('listitem', { name: 'AAPL $180 call trade' });
+    await open(PARAMS);
+    check(await button('Track this trade').isDisabled(), 'trades: a setup without a symbol can be tracked');
+
+    // By keyboard, at $175. The quote below says $180.
+    await open(`${PARAMS}&sym=AAPL`);
+    await button('Track this trade').focus();
+    await page.keyboard.press('Enter');
+    await page.getByText('Tracking AAPL from today').waitFor();
+    check(await button('✓ Tracked').isDisabled(), 'trades: the same trade can be tracked twice by accident');
+
+    await open(`${PARAMS}&sym=AAPL`);
+    await button('My trades (1)').click();
+    // $5 up on 57.14 shares is $286. The $180 call with 30 days left is worth
+    // $6.13 at $180, up from $3.79, on 2,600 shares: $6,084.
+    await card.getByText('+$286').waitFor();
+    const text = await card.innerText();
+    for (const expected of ['30 days left', '$175.00', '$180.00', '$3.79', '$6.13', '+$6,084', 'estimate', 'not a live quote']) {
+      check(text.includes(expected), `trades: the card doesn't say "${expected}": ${text}`);
+    }
+    await checkPage('My Trades');
+    await shoot('trades');
+
+    // Opening it brings back the setup it was tracked with.
+    await page.getByLabel('Strike Price $').fill('150');
+    await card.getByRole('button', { name: /Open/ }).click();
+    check(await page.getByLabel('Strike Price $').inputValue() === '180', 'trades: open in simulator keeps the old strike');
+    check(await page.getByLabel('Stock Price $').inputValue() === '175', 'trades: open in simulator keeps the old price');
+
+    // Move it 60 days back, so that it expired 30 days ago.
+    const expiry = await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('trade:'));
+      const trade = JSON.parse(localStorage.getItem(key));
+      trade.openedAt -= 60 * 86_400_000;
+      localStorage.setItem(key, JSON.stringify(trade));
+      localStorage.setItem('trade:damaged', 'null');
+      return trade.openedAt + 30 * 86_400_000;
+    });
+    const newYorkDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' }).format(expiry);
+    const { close } = bars.filter((bar) => bar.date.slice(0, 10) <= newYorkDay).at(-1);
+    const profit = Math.round((Math.round(Math.max(0, close - 180) * 100) / 100 - 3.79) * 2600);
+    const settled = `${profit < 0 ? '-' : '+'}$${Math.abs(profit).toLocaleString('en-US')}`;
+    await open(PARAMS);
+    await button('My trades (1)').click();
+    await card.getByText('Option, settled').waitFor();
+    check((await card.innerText()).includes(settled), `trades: expired at $${close.toFixed(2)}, so expected ${settled}: ${await card.innerText()}`);
+    check(await page.getByText("couldn't be read").isVisible(), 'trades: says nothing about the damaged entry');
+    await shoot('trades-expired');
+
+    // Once settled it no longer needs the backend. An open trade does, and says so.
+    market.down = true;
+    await open(`${PARAMS}&sym=MSFT&op=short`);
+    await button('Track this trade').click();
+    await button('My trades (2)').click();
+    await page.getByText("Couldn't get a live price").waitFor();
+    check((await card.innerText()).includes(settled), 'trades: a settled trade needs the backend again');
+    await checkPage('My Trades with the backend down');
+    market.down = false;
+
+    await card.getByRole('button', { name: /Remove/ }).click();
+    await card.waitFor({ state: 'detached' });
+    check(await page.getByRole('listitem', { name: 'MSFT $180 call trade' }).count() === 1, 'trades: remove took another trade too');
+    check(await page.evaluate(() => localStorage.getItem('trade:damaged')) === 'null', 'trades: the damaged entry was changed');
+  });
+
   await context.close();
 }
 

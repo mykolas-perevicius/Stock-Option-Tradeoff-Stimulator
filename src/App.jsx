@@ -26,6 +26,7 @@ import VolatilityControls from './components/VolatilityControls';
 const TimeDecayChart = lazy(() => import('./components/TimeDecayChart'));
 const ScenarioPanel = lazy(() => import('./components/ScenarioPanel'));
 const MultiStrikePanel = lazy(() => import('./components/MultiStrikePanel'));
+const TradesPanel = lazy(() => import('./components/TradesPanel'));
 const AIInterpretation = lazy(() => import('./components/AIInterpretation'));
 
 function TabLoader() {
@@ -39,6 +40,7 @@ function TabLoader() {
 import UserMenu from './components/Auth/UserMenu';
 import AuthModal from './components/Auth/AuthModal';
 import SavedSetups from './components/SavedSetups';
+import TrackTradeBar from './components/TrackTradeBar';
 import { useAuth } from './contexts/AuthContext';
 import { saveLastState, getLastState } from './lib/supabase';
 import { simulationToState } from './utils/simulationRow';
@@ -111,6 +113,7 @@ export default function App() {
 
   // Refs for export
   const chartRef = useRef(null);
+  const tabsRef = useRef(null);
 
   // Latest-request guards. App.jsx fires async work in two places —
   // handleLoadQuote (price + IV) and the history-fetching useEffect. Without
@@ -532,6 +535,57 @@ export default function App() {
     }
   }, [cancelPendingQuote]);
 
+  // A typed price is not the quote any more. The price box also reports back
+  // unchanged values, when it loses focus.
+  const handlePriceChange = useCallback((price) => {
+    if (price === currentPrice) return;
+    setCurrentPrice(price);
+    setQuoteStatus('manual');
+  }, [currentPrice]);
+
+  // Paper trades
+  const paperTrade = {
+    symbol,
+    entryPrice: currentPrice,
+    entryIsLive: quoteStatus === 'live',
+    strikePrice,
+    premium,
+    daysToExpiry,
+    impliedVol: marketIV,
+    riskFreeRate,
+    investmentAmount,
+    isCall,
+    stockPosition,
+    optionPosition,
+  };
+  const trackingBlocked = !symbol ? 'Load a stock symbol to track this trade.'
+    : isLoading ? 'You can track this trade once the price has loaded.'
+      : quoteStatus === 'error' ? `There is no price for ${symbol} yet, so it can't be tracked.`
+        : null;
+
+  const handleOpenTrades = useCallback(() => {
+    setActiveTab('trades');
+    tabsRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
+
+  const handleOpenTrade = useCallback((trade) => {
+    applyState({
+      symbol: trade.symbol,
+      currentPrice: trade.entryPrice,
+      strikePrice: trade.strikePrice,
+      daysToExpiry: trade.daysToExpiry,
+      marketIV: trade.impliedVol,
+      riskFreeRate: trade.riskFreeRate,
+      investmentAmount: trade.investmentAmount,
+      isCall: trade.isCall,
+      stockPosition: trade.stockPosition,
+      optionPosition: trade.optionPosition,
+      userExpectedMove: null,
+      axisSettings: null,
+    });
+    window.scrollTo({ top: 0 });
+  }, [applyState]);
+
   // Export handlers
   const handleExportPNG = useCallback(async () => {
     if (chartRef.current) {
@@ -665,7 +719,7 @@ export default function App() {
           quoteName={quoteName}
           quoteChange={quoteChange}
           quoteChangePercent={quoteChangePercent}
-          onCurrentPriceChange={setCurrentPrice}
+          onCurrentPriceChange={handlePriceChange}
           onStrikePriceChange={setStrikePrice}
           onDaysToExpiryChange={setDaysToExpiry}
           onRiskFreeRateChange={setRiskFreeRate}
@@ -726,6 +780,7 @@ export default function App() {
               </button>
             </div>
           )}
+          <TrackTradeBar trade={paperTrade} blocked={trackingBlocked} onOpenTrades={handleOpenTrades} />
         </div>
 
         {/* Axis Controls */}
@@ -798,13 +853,14 @@ export default function App() {
         </div>
 
         {/* Tab Navigation */}
-        <div role="tablist" aria-label="Analysis sections" className="flex flex-wrap gap-2 mb-4 border-b border-gray-800 pb-2">
+        <div ref={tabsRef} role="tablist" aria-label="Analysis sections" className="flex flex-wrap gap-2 mb-4 border-b border-gray-800 pb-2">
           {[
             { id: 'analysis', label: 'Risk/Reward' },
             { id: 'compare', label: 'Compare Strikes' },
             { id: 'greeks', label: 'Greeks' },
             { id: 'decay', label: 'Time Decay' },
             { id: 'scenarios', label: 'Scenarios' },
+            { id: 'trades', label: 'My Trades' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -932,6 +988,12 @@ export default function App() {
               stockPosition={stockPosition}
               optionPosition={optionPosition}
             />
+          </Suspense>
+        )}
+
+        {activeTab === 'trades' && (
+          <Suspense fallback={<TabLoader />}>
+            <TradesPanel provider={selectedProvider} apiKeys={apiKeys} onOpen={handleOpenTrade} />
           </Suspense>
         )}
 
