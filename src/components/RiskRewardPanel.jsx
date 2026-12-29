@@ -151,11 +151,13 @@ export default function RiskRewardPanel({
               {effectiveMove > marketExpectedMove * 1.2 && (
                 <div className="p-2 bg-yellow-900/20 rounded text-yellow-400">
                   ⚡ <strong>You expect MORE volatility</strong> — If right, options are underpriced by ${pricingEdge.toFixed(2)} ({pricingEdgePercent.toFixed(1)}%)
+                  {optionPosition === 'short' && ', which works against the one you sold'}
                 </div>
               )}
               {effectiveMove < marketExpectedMove * 0.8 && (
                 <div className="p-2 bg-green-900/20 rounded text-green-400">
-                  📉 <strong>You expect LESS volatility</strong> — Stock may be better than paying for expensive options
+                  📉 <strong>You expect LESS volatility</strong> — If right, options are overpriced
+                  {optionPosition === 'short' ? ', which works for the one you sold' : ', so buying one costs more than it is worth to you'}
                 </div>
               )}
               {effectiveMove >= marketExpectedMove * 0.8 && effectiveMove <= marketExpectedMove * 1.2 && (
@@ -505,6 +507,8 @@ export default function RiskRewardPanel({
         impliedVol={marketIV}
         daysToExpiry={daysToExpiry}
         expectedMove={userExpectedMove}
+        stockPosition={stockPosition}
+        optionPosition={optionPosition}
       />
     </div>
   );

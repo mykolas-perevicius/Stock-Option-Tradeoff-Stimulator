@@ -7,6 +7,7 @@ import { calcAllGreeks } from './utils/greeks';
 import { stockProbability, generatePriceRange, priceAtSigma } from './utils/probability';
 import { calculateStats, generateDistributionData, formatCurrency, formatPrice, expectedMoveToIV, ivToExpectedMove } from './utils/statistics';
 import { parseURLParams, exportToPNG, exportToCSV, exportToPDF, copyShareableURL } from './utils/exportHelpers';
+import { sizePosition } from './utils/position';
 import { getAllVolatilities as calculateAllVolatilities } from './utils/volatilityCalculations';
 
 // Components rendered immediately on first paint stay eagerly imported.
@@ -170,10 +171,13 @@ export default function App() {
   const breakeven = breakevenPrice(strikePrice, premium, isCall);
 
   // Position sizing
-  const sharesOwned = investmentAmount / currentPrice;
-  const contractsOwned = Math.max(1, Math.floor(investmentAmount / (premium * 100)));
-  const optionShares = contractsOwned * 100;
-  const totalPremiumPaid = contractsOwned * premium * 100;
+  const {
+    sharesOwned,
+    contracts: contractsOwned,
+    optionShares,
+    totalPremium: totalPremiumPaid,
+    overBudget,
+  } = sizePosition(investmentAmount, currentPrice, premium);
 
   // Greeks - DUAL CALCULATIONS
   const marketGreeks = useMemo(() => {
@@ -705,10 +709,23 @@ export default function App() {
             <span className="text-gray-400">Contracts:</span>{' '}
             <span className="text-purple-400">{contractsOwned}</span>
           </div>
-          <div title="Total premium paid for all contracts">
-            <span className="text-gray-400">Total Cost:</span>{' '}
-            <span className="text-red-400">${totalPremiumPaid.toLocaleString()}</span>
+          <div title={`Total premium ${optionPosition === 'long' ? 'paid' : 'received'} for all contracts`}>
+            <span className="text-gray-400">{optionPosition === 'long' ? 'Total Cost' : 'Premium Received'}:</span>{' '}
+            <span className={optionPosition === 'long' ? 'text-red-400' : 'text-green-400'}>${totalPremiumPaid.toLocaleString()}</span>
           </div>
+          {overBudget && (
+            <div role="status" className="basis-full p-2 bg-yellow-900/30 border border-yellow-500/50 rounded text-xs text-yellow-300 text-center">
+              ${investmentAmount.toLocaleString()} doesn't cover one contract, which is ${totalPremiumPaid.toLocaleString()}.
+              The option side shows one contract anyway, so the two sides don't use the same money.{' '}
+              <button
+                type="button"
+                onClick={() => setInvestmentAmount(Math.ceil(totalPremiumPaid))}
+                className="underline hover:text-yellow-100"
+              >
+                Set investment to ${Math.ceil(totalPremiumPaid).toLocaleString()}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Axis Controls */}
@@ -753,7 +770,9 @@ export default function App() {
             r={r}
             sigma={sigma}
             isCall={isCall}
-            investmentAmount={investmentAmount}
+            sharesOwned={sharesOwned}
+            optionShares={optionShares}
+            totalPremiumPaid={totalPremiumPaid}
             minPrice={minPrice}
             maxPrice={maxPrice}
             minPL={minPL}
@@ -838,6 +857,8 @@ export default function App() {
                 daysToExpiry={daysToExpiry}
                 impliedVol={marketIV}
                 isCall={isCall}
+                stockPosition={stockPosition}
+                optionPosition={optionPosition}
                 stats={stats}
                 greeks={greeks}
               />
@@ -855,6 +876,7 @@ export default function App() {
               riskFreeRate={riskFreeRate}
               investmentAmount={investmentAmount}
               isCall={isCall}
+              optionPosition={optionPosition}
               minPrice={minPrice}
               maxPrice={maxPrice}
               userExpectedMove={userExpectedMove}
@@ -871,6 +893,7 @@ export default function App() {
             sigma={sigma}
             isCall={isCall}
             premium={premium}
+            optionPosition={optionPosition}
           />
         )}
 
@@ -885,7 +908,7 @@ export default function App() {
               isCall={isCall}
               premium={premium}
               optionShares={optionShares}
-              totalPremiumPaid={totalPremiumPaid}
+              optionPosition={optionPosition}
               minPrice={minPrice}
               maxPrice={maxPrice}
             />
@@ -906,6 +929,8 @@ export default function App() {
               sharesOwned={sharesOwned}
               optionShares={optionShares}
               totalPremiumPaid={totalPremiumPaid}
+              stockPosition={stockPosition}
+              optionPosition={optionPosition}
             />
           </Suspense>
         )}

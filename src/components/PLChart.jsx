@@ -71,6 +71,7 @@ export default function PLChart({
             stroke="#9CA3AF"
             domain={[minPL, maxPL]}
             tickFormatter={(val) => formatCurrency(val, false)}
+            fontSize={12}
           />
           <Tooltip
             contentStyle={{
@@ -141,7 +142,7 @@ export default function PLChart({
       </ResponsiveContainer>
 
       {/* Legend for reference lines */}
-      <div className="flex justify-center gap-6 text-xs text-gray-400 mt-2">
+      <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-gray-400 mt-2">
         <span>
           <span className="text-yellow-500">---</span> Current: {formatPrice(currentPrice)}
         </span>

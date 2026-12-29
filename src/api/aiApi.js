@@ -295,9 +295,14 @@ function buildPrompt(data) {
     isCall,
     stats,
   } = data;
+  const isSold = data.optionPosition === 'short';
+  const stockIsShort = data.stockPosition === 'short';
 
   const optionType = isCall ? 'call' : 'put';
-  const direction = isCall ? 'rise' : 'fall';
+  const profitsWhen = isSold
+    ? `stay ${isCall ? 'below' : 'above'}`
+    : `${isCall ? 'rise above' : 'fall below'}`;
+  const maxLoss = stats.optionMaxLoss === null ? 'Unlimited' : `$${Math.abs(stats.optionMaxLoss)}`;
 
   let moneyness;
   if (isCall) {
@@ -310,26 +315,51 @@ function buildPrompt(data) {
 
 **Setup:**
 - Stock: ${symbol || 'Example Stock'} at $${currentPrice}
-- Option: ${optionType.toUpperCase()} with $${strikePrice} strike (${moneyness})
+- Option: ${isSold ? 'SOLD' : 'BOUGHT'} ${optionType.toUpperCase()} with $${strikePrice} strike (${moneyness})
 - Premium: $${premium} per share ($${(premium * 100).toFixed(0)} per contract)
 - Days to Expiration: ${daysToExpiry}
 - Implied Volatility: ${impliedVol}%
 
 **Key Numbers:**
-- Breakeven Price: $${breakeven.toFixed(2)} (stock must ${direction} to here to profit)
+- Compared with: ${stockIsShort ? 'shorting' : 'buying'} the stock
+- Breakeven Price: $${breakeven.toFixed(2)} (stock must ${profitsWhen} this to profit)
 - Probability option makes money: ${stats.optionProfitProb}%
 - Probability stock makes money: ${stats.stockWinProb}%
 - Option Expected Value: $${stats.optionEV}
 - Stock Expected Value: $${stats.stockEV}
-- Max option loss: $${Math.abs(stats.optionMaxLoss || premium * 100)}
+- Max option loss: ${maxLoss}
 
 Please explain:
 1. What this position means in simple terms (like explaining to a friend)
-2. The main tradeoff between this option vs buying the stock
+2. The main tradeoff between this option position and ${stockIsShort ? 'shorting' : 'buying'} the stock
 3. What needs to happen for this to be profitable
 4. One key insight or thing to watch out for
 
 Keep it friendly and educational!`;
+}
+
+/** The fallback text for an option that was sold, not bought. */
+function getSellerInterpretation({ stats, isCall, strikePrice, currentPrice, breakeven, daysToExpiry, premium, impliedVol }, stockSide) {
+  const movePercent = (Math.abs(breakeven - currentPrice) / currentPrice * 100).toFixed(1);
+  const worstCase = isCall
+    ? 'Losses have **no limit**, because the stock can keep rising'
+    : `The most you can lose is **$${Math.abs(stats.optionMaxLoss).toLocaleString('en-US')}**, if the stock falls to zero`;
+
+  return `## Understanding This Sold ${isCall ? 'Call' : 'Put'}
+
+**What You're Selling:** You collect $${premium} per share now (the "premium"). In return, you may have to ${isCall ? 'sell' : 'buy'} the stock at $${strikePrice} at any time in the next ${daysToExpiry} days.
+
+**The Key Tradeoff:**
+- The sale has a **${stats.optionProfitProb}% chance** of being profitable
+- ${stockSide} the stock directly has a **${stats.stockWinProb}% chance** of profit
+- The most you can make is the premium. ${worstCase}
+
+**To Make Money:** The stock needs to stay ${isCall ? 'below' : 'above'} $${breakeven.toFixed(2)} until expiration. That leaves room for a **${movePercent}% ${isCall ? 'rise' : 'fall'}** from the current price of $${currentPrice}.
+
+**Key Insight:** The market is pricing in about ${(impliedVol * Math.sqrt(daysToExpiry / 365)).toFixed(1)}% worth of expected movement (based on ${impliedVol}% IV). A bigger move than that works against a seller.
+
+---
+*This is educational content generated locally. AI analysis is currently unavailable.*`;
 }
 
 /**
@@ -337,6 +367,8 @@ Keep it friendly and educational!`;
  */
 export function getFallbackInterpretation(analysisData) {
   const { stats, isCall, strikePrice, currentPrice, breakeven, daysToExpiry, premium, impliedVol } = analysisData;
+  const stockSide = analysisData.stockPosition === 'short' ? 'Shorting' : 'Buying';
+  if (analysisData.optionPosition === 'short') return getSellerInterpretation(analysisData, stockSide);
 
   const direction = isCall ? 'rise' : 'fall';
   const aboveBelow = isCall ? 'above' : 'below';
@@ -349,12 +381,12 @@ export function getFallbackInterpretation(analysisData) {
 
 **The Key Tradeoff:**
 - The option has a **${stats.optionProfitProb}% chance** of being profitable
-- Buying the stock directly has a **${stats.stockWinProb}% chance** of profit
-- This lower probability comes with the benefit of **limited risk** - you can only lose the premium paid
+- ${stockSide} the stock directly has a **${stats.stockWinProb}% chance** of profit
+- A bought option has **limited risk**: you can only lose the premium paid
 
 **To Make Money:** The stock needs to ${direction} ${aboveBelow} $${breakeven.toFixed(2)} by expiration. That's a **${movePercent}% move** from the current price of $${currentPrice}.
 
-**Key Insight:** The market is pricing in about ${(impliedVol * Math.sqrt(daysToExpiry/365)).toFixed(1)}% worth of expected movement (based on ${impliedVol}% IV). If you think the stock will move more than this, the option may be underpriced. If you think it will move less, stock might be the better choice.
+**Key Insight:** The market is pricing in about ${(impliedVol * Math.sqrt(daysToExpiry/365)).toFixed(1)}% worth of expected movement (based on ${impliedVol}% IV). If you think the stock will move more than this, the option may be underpriced. If you think it will move less, the option may be overpriced.
 
 ---
 *This is educational content generated locally. AI analysis is currently unavailable.*`;

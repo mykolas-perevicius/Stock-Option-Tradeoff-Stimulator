@@ -23,6 +23,8 @@ export default function AIInterpretation({
   daysToExpiry,
   impliedVol,
   isCall,
+  stockPosition = 'long',
+  optionPosition = 'long',
   stats,
   greeks,
 }) {
@@ -54,6 +56,8 @@ export default function AIInterpretation({
     daysToExpiry,
     impliedVol,
     isCall,
+    stockPosition,
+    optionPosition,
     stats,
     greeks,
   };
@@ -77,7 +81,7 @@ export default function AIInterpretation({
     } finally {
       if (reqId === requestIdRef.current) setIsLoading(false);
     }
-  }, [symbol, currentPrice, strikePrice, premium, breakeven, daysToExpiry, impliedVol, isCall, stats]);
+  }, [symbol, currentPrice, strikePrice, premium, breakeven, daysToExpiry, impliedVol, isCall, stockPosition, optionPosition, stats]);
 
   const handleSaveApiKey = () => {
     if (apiKeyInput.trim()) {
@@ -275,7 +279,8 @@ export default function AIInterpretation({
         <p className="text-xs text-gray-500">
           <strong>Disclaimer:</strong> AI-generated content is for educational purposes only.
           Not financial advice. Always consult a qualified financial advisor before making
-          investment decisions. Options involve risk of total loss of premium.
+          investment decisions. Buying options risks the whole
+          premium, and selling them can lose far more.
         </p>
       </div>
     </div>

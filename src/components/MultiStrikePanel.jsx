@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { optionPrice, breakevenPrice } from '../utils/blackScholes';
 import { probAbove, probBelow } from '../utils/probability';
+import { sizePosition } from '../utils/position';
 import { formatCurrency, formatPercent, formatPrice } from '../utils/statistics';
 
 /**
@@ -26,6 +27,7 @@ export default function MultiStrikePanel({
   riskFreeRate,
   investmentAmount,
   isCall,
+  optionPosition = 'long',
   minPrice,
   maxPrice,
   userExpectedMove = null,
@@ -43,11 +45,9 @@ export default function MultiStrikePanel({
       const premium = optionPrice(currentPrice, strikePrice, T, r, sigma, isCall);
       const breakeven = breakevenPrice(strikePrice, premium, isCall);
       // Deep-OTM low-sigma combos make premium → ~0; without a floor the
-      // contract count blows up to Infinity and the table shows "$Infinity".
-      const contracts = premium > 0.01
-        ? Math.max(1, Math.floor(investmentAmount / (premium * 100)))
-        : 1;
-      const totalCost = contracts * premium * 100;
+      // contract count blows up and the table shows "$Infinity".
+      const { contracts, totalPremium: totalCost, overBudget } =
+        sizePosition(investmentAmount, currentPrice, Math.max(0.01, premium));
 
       // Calculate probability of profit
       let probProfit;
@@ -81,6 +81,7 @@ export default function MultiStrikePanel({
         premium: Math.round(premium * 100) / 100,
         breakeven: Math.round(breakeven * 100) / 100,
         contracts,
+        overBudget,
         totalCost: Math.round(totalCost),
         probProfit: Math.round(probProfit * 10) / 10,
         maxGainAtTarget: Math.round(maxGainAtTarget),
@@ -145,6 +146,12 @@ export default function MultiStrikePanel({
             <span className="text-purple-400"> Probability calculations reflect your custom expected move.</span>
           )}
         </p>
+        {optionPosition === 'short' && (
+          <p className="text-sm text-yellow-300 mt-2">
+            This table is about buying each strike. For the {isCall ? 'call' : 'put'} you're selling, every gain
+            here is a loss and the chance of profit is the rest of 100%.
+          </p>
+        )}
       </div>
 
       {/* Quick Insights */}
@@ -202,7 +209,7 @@ export default function MultiStrikePanel({
                   </td>
                   <td className="py-2 text-center text-white">${strike.premium}</td>
                   <td className="py-2 text-center text-orange-400">${strike.breakeven}</td>
-                  <td className="py-2 text-center text-purple-400">{strike.contracts}</td>
+                  <td className="py-2 text-center text-purple-400">{strike.contracts}{strike.overBudget && '*'}</td>
                   <td className="py-2 text-center text-red-400">{formatCurrency(strike.totalCost)}</td>
                   <td className="py-2 text-center">
                     <span
@@ -227,6 +234,11 @@ export default function MultiStrikePanel({
             </tbody>
           </table>
         </div>
+        {strikeAnalysis.some((strike) => strike.overBudget) && (
+          <p className="text-xs text-yellow-300 mt-2">
+            * One contract costs more than your ${investmentAmount.toLocaleString()} investment. It is shown anyway.
+          </p>
+        )}
       </div>
 
       {/* Multi-Strike P&L Chart */}

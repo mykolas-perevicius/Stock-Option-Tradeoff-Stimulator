@@ -25,7 +25,9 @@ export default function AnimatedPLChart({
   r,
   sigma,
   isCall,
-  investmentAmount,
+  sharesOwned,
+  optionShares,
+  totalPremiumPaid,
   minPrice,
   maxPrice,
   minPL,
@@ -72,18 +74,6 @@ export default function AnimatedPLChart({
     const steps = 60;
     const priceStep = (maxPrice - minPrice) / steps;
     const points = [];
-
-    // Calculate position sizing based on original premium
-    const originalT = Math.max(0.001, daysToExpiry / 365);
-    const originalPremium = optionPrice(currentPrice, strikePrice, originalT, r, sigma, isCall);
-    // Guard against premium → 0 (deep-OTM, sigma → 0) producing Infinity
-    // contracts, which then renders as "$Infinity" everywhere downstream.
-    const contractsOwned = originalPremium > 0.01
-      ? Math.max(1, Math.floor(investmentAmount / (originalPremium * 100)))
-      : 1;
-    const optionShares = contractsOwned * 100;
-    const totalPremiumPaid = contractsOwned * originalPremium * 100;
-    const sharesOwned = investmentAmount / currentPrice;
 
     for (let i = 0; i <= steps; i++) {
       const price = minPrice + i * priceStep;
@@ -133,20 +123,7 @@ export default function AnimatedPLChart({
       });
     }
     return points;
-  }, [displayDays, daysToExpiry, currentPrice, strikePrice, r, sigma, isCall, investmentAmount, minPrice, maxPrice]);
-
-  // Calculate breakeven at current time
-  const currentBreakeven = useMemo(() => {
-    const T = Math.max(0.001, displayDays / 365);
-    const originalT = Math.max(0.001, daysToExpiry / 365);
-    const originalPremium = optionPrice(currentPrice, strikePrice, originalT, r, sigma, isCall);
-
-    if (isCall) {
-      return strikePrice + originalPremium;
-    } else {
-      return strikePrice - originalPremium;
-    }
-  }, [displayDays, daysToExpiry, currentPrice, strikePrice, r, sigma, isCall]);
+  }, [displayDays, currentPrice, strikePrice, r, sigma, isCall, sharesOwned, optionShares, totalPremiumPaid, minPrice, maxPrice, stockPosition, optionPosition]);
 
   const handleReset = () => {
     setDisplayDays(daysToExpiry);

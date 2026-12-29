@@ -348,17 +348,18 @@ export function generateDistributionData(params) {
 
 /**
  * Format currency values for display
+ * @param {boolean} includeSign - Whether gains get a plus sign
  */
 export function formatCurrency(val, includeSign = true) {
-  const absVal = Math.abs(val);
-  const formatted = absVal.toLocaleString('en-US', {
+  const rounded = Math.round(val); // so that -0.4 isn't shown as -$0
+  const formatted = Math.abs(rounded).toLocaleString('en-US', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   });
 
-  if (!includeSign) return `$${formatted}`;
-  if (val >= 0) return `+$${formatted}`;
-  return `-$${formatted}`;
+  // The minus always shows: without it, a loss reads as a gain.
+  if (rounded < 0) return `-$${formatted}`;
+  return includeSign ? `+$${formatted}` : `$${formatted}`;
 }
 
 /**
@@ -372,10 +373,12 @@ export function formatPercent(val, decimals = 1) {
  * Format price values
  */
 export function formatPrice(val) {
-  return `$${val.toLocaleString('en-US', {
+  const formatted = Math.abs(val).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })}`;
+  });
+  // Checked after rounding, so that -0.001 isn't shown as -$0.00.
+  return val < 0 && Number(formatted) !== 0 ? `-$${formatted}` : `$${formatted}`;
 }
 
 /**

@@ -12,6 +12,7 @@ import {
 } from './statistics';
 import { optionPrice } from './blackScholes';
 import { probAbove, probBelow } from './probability';
+import { sizePosition } from './position';
 
 describe('formatCurrency', () => {
   it('shows + sign for positive', () => {
@@ -22,8 +23,9 @@ describe('formatCurrency', () => {
     expect(formatCurrency(-2300)).toBe('-$2,300');
   });
 
-  it('omits sign when requested', () => {
+  it('omits the plus when requested, but never the minus (regression: chart axes)', () => {
     expect(formatCurrency(1500, false)).toBe('$1,500');
+    expect(formatCurrency(-1500, false)).toBe('-$1,500');
   });
 });
 
@@ -41,6 +43,8 @@ describe('formatPrice', () => {
   it('shows two decimals', () => {
     expect(formatPrice(100)).toBe('$100.00');
     expect(formatPrice(1234.5)).toBe('$1,234.50');
+    expect(formatPrice(-0.05)).toBe('-$0.05');
+    expect(formatPrice(-0.001)).toBe('$0.00');
   });
 });
 
@@ -143,10 +147,8 @@ describe('statistics over the full distribution', () => {
       ...overrides,
     };
     p.premium = optionPrice(p.currentPrice, p.strikePrice, p.T, p.r, p.sigma, p.isCall);
-    p.optionShares = 100 * Math.max(1, Math.floor(p.investmentAmount / (p.premium * 100)));
-    p.totalPremiumPaid = p.optionShares * p.premium;
-    p.sharesOwned = p.investmentAmount / p.currentPrice;
-    return p;
+    const { sharesOwned, optionShares, totalPremium } = sizePosition(p.investmentAmount, p.currentPrice, p.premium);
+    return { ...p, sharesOwned, optionShares, totalPremiumPaid: totalPremium };
   };
   const statsFor = (p) => calculateStats(generateDistributionData(p), p);
 

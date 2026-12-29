@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { optionPrice } from '../utils/blackScholes';
 import { formatCurrency, formatPrice } from '../utils/statistics';
+import { optionProfit } from '../utils/position';
 
 /**
  * Time decay visualization showing how option P&L changes over time
@@ -25,7 +26,7 @@ export default function TimeDecayChart({
   isCall,
   premium,
   optionShares,
-  totalPremiumPaid,
+  optionPosition = 'long',
   minPrice,
   maxPrice,
 }) {
@@ -48,7 +49,7 @@ export default function TimeDecayChart({
 
     for (let price = minPrice; price <= maxPrice; price += step) {
       const currentOptionPrice = optionPrice(price, strikePrice, T, r, sigma, isCall);
-      const optionPL = (currentOptionPrice * optionShares) - totalPremiumPaid;
+      const optionPL = optionProfit(currentOptionPrice, { premium, optionShares, optionPosition });
 
       points.push({
         price: Math.round(price * 100) / 100,
@@ -57,7 +58,7 @@ export default function TimeDecayChart({
     }
 
     return points;
-  }, [strikePrice, r, sigma, isCall, optionShares, totalPremiumPaid, minPrice, maxPrice]);
+  }, [strikePrice, r, sigma, isCall, premium, optionShares, optionPosition, minPrice, maxPrice]);
 
   // Animation effect
   useEffect(() => {
@@ -187,6 +188,7 @@ export default function TimeDecayChart({
           <YAxis
             stroke="#9CA3AF"
             tickFormatter={(val) => formatCurrency(val, false)}
+            fontSize={12}
           />
           <Tooltip
             contentStyle={{

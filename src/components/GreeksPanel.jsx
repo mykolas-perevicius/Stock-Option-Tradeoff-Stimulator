@@ -12,7 +12,9 @@ export default function GreeksPanel({
   sigma,
   isCall,
   premium,
+  optionPosition = 'long',
 }) {
+  const isSold = optionPosition === 'short';
   const greeks = calcAllGreeks(currentPrice, strikePrice, T, r, sigma, isCall);
 
   const greekConfig = [
@@ -72,6 +74,12 @@ export default function GreeksPanel({
         </span>
       </h3>
 
+      {isSold && (
+        <p className="mb-4 text-xs text-yellow-300">
+          These describe the option itself. You sold it, so each one works the other way for you.
+        </p>
+      )}
+
       <div className="space-y-4">
         {greekConfig.map((greek) => {
           // greek.max can be 0 when premium is at the App.jsx floor (very deep
@@ -114,7 +122,7 @@ export default function GreeksPanel({
             • Delta {Math.abs(greeks.delta).toFixed(2)}: Option moves ${(Math.abs(greeks.delta) * 1).toFixed(2)} for every $1 stock move
           </li>
           <li>
-            • Theta ${Math.abs(greeks.theta).toFixed(2)}/day: Losing ${(Math.abs(greeks.theta) * 7).toFixed(2)} per week to time decay
+            • Theta ${Math.abs(greeks.theta).toFixed(2)}/day: The option loses ${(Math.abs(greeks.theta) * 7).toFixed(2)} a week to time decay{isSold ? ', which is your gain' : ''}
           </li>
           <li>
             • Vega ${greeks.vega.toFixed(2)}: A 5% IV increase adds ${(greeks.vega * 5).toFixed(2)} to option value

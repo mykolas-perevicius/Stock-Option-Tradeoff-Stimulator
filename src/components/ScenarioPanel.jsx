@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { optionPrice } from '../utils/blackScholes';
 import { calcAllGreeks } from '../utils/greeks';
 import { formatCurrency, formatPrice, formatPercent } from '../utils/statistics';
+import { positionSign, stockProfit, optionProfit } from '../utils/position';
 
 /**
  * Scenario analysis panel for "what if" comparisons
@@ -12,69 +13,42 @@ export default function ScenarioPanel({
   daysToExpiry,
   impliedVol,
   riskFreeRate,
-  investmentAmount,
   isCall,
   premium,
   sharesOwned,
   optionShares,
   totalPremiumPaid,
+  stockPosition = 'long',
+  optionPosition = 'long',
 }) {
   const [whatIfPrice, setWhatIfPrice] = useState(currentPrice);
   const [whatIfIV, setWhatIfIV] = useState(impliedVol);
   const [whatIfDays, setWhatIfDays] = useState(daysToExpiry);
 
-  const T = Math.max(0.001, daysToExpiry / 365);
-  const sigma = impliedVol / 100;
   const r = riskFreeRate / 100;
 
-  // Current scenario calculations
-  const currentScenario = useMemo(() => {
-    const stockPL = sharesOwned * (currentPrice - currentPrice); // Always 0 at current
-    const optionValue = optionPrice(currentPrice, strikePrice, T, r, sigma, isCall);
-    const optionPL = (optionValue * optionShares) - totalPremiumPaid;
-    const greeks = calcAllGreeks(currentPrice, strikePrice, T, r, sigma, isCall);
-
+  // Both columns come from the same sums, so they can't disagree.
+  const scenario = (price, iv, days) => {
+    const years = Math.max(0.001, days / 365);
+    const vol = iv / 100;
+    const optionValue = optionPrice(price, strikePrice, years, r, vol, isCall);
+    const stockPL = stockProfit(price, { entryPrice: currentPrice, sharesOwned, stockPosition });
+    const optionPL = optionProfit(optionValue, { premium, optionShares, optionPosition });
+    const greeks = calcAllGreeks(price, strikePrice, years, r, vol, isCall);
+    const sign = positionSign(optionPosition);
     return {
-      stockPrice: currentPrice,
+      stockPrice: price,
       stockPL,
-      stockReturn: 0,
+      stockReturn: (positionSign(stockPosition) * (price - currentPrice) / currentPrice) * 100,
       optionValue,
       optionPL,
       optionReturn: (optionPL / totalPremiumPaid) * 100,
-      delta: greeks.delta,
-      theta: greeks.theta,
-      iv: impliedVol,
-      days: daysToExpiry,
+      delta: sign * greeks.delta,
+      theta: sign * greeks.theta,
     };
-  }, [currentPrice, strikePrice, T, r, sigma, isCall, sharesOwned, optionShares, totalPremiumPaid, impliedVol, daysToExpiry]);
-
-  // What-if scenario calculations
-  const whatIfScenario = useMemo(() => {
-    const whatIfT = Math.max(0.001, whatIfDays / 365);
-    const whatIfSigma = whatIfIV / 100;
-
-    const stockPL = sharesOwned * (whatIfPrice - currentPrice);
-    const stockReturn = ((whatIfPrice - currentPrice) / currentPrice) * 100;
-
-    const optionValue = optionPrice(whatIfPrice, strikePrice, whatIfT, r, whatIfSigma, isCall);
-    const optionPL = (optionValue * optionShares) - totalPremiumPaid;
-    const optionReturn = (optionPL / totalPremiumPaid) * 100;
-
-    const greeks = calcAllGreeks(whatIfPrice, strikePrice, whatIfT, r, whatIfSigma, isCall);
-
-    return {
-      stockPrice: whatIfPrice,
-      stockPL,
-      stockReturn,
-      optionValue,
-      optionPL,
-      optionReturn,
-      delta: greeks.delta,
-      theta: greeks.theta,
-      iv: whatIfIV,
-      days: whatIfDays,
-    };
-  }, [whatIfPrice, whatIfDays, whatIfIV, currentPrice, strikePrice, r, isCall, sharesOwned, optionShares, totalPremiumPaid]);
+  };
+  const currentScenario = scenario(currentPrice, impliedVol, daysToExpiry);
+  const whatIfScenario = scenario(whatIfPrice, whatIfIV, whatIfDays);
 
   // Difference calculations
   const diff = {
@@ -92,7 +66,7 @@ export default function ScenarioPanel({
       <td className="py-2 text-center">{formatter(current)}</td>
       <td className="py-2 text-center">{formatter(whatIf)}</td>
       <td className={`py-2 text-center ${diff >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-        {diff >= 0 ? '+' : ''}{formatter(diff)}
+        {diff >= 0 && !formatter(diff).startsWith('+') ? '+' : ''}{formatter(diff)}
       </td>
     </tr>
   );
@@ -102,12 +76,13 @@ export default function ScenarioPanel({
       <h3 className="text-lg font-semibold mb-4">Scenario Analysis</h3>
 
       {/* What-if inputs */}
-      <div className="grid grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
         <div>
-          <label className="block text-xs text-gray-400 mb-1">
+          <label htmlFor="what-if-price" className="block text-xs text-gray-400 mb-1">
             What if price is...
           </label>
           <input
+            id="what-if-price"
             type="number"
             value={whatIfPrice}
             onChange={(e) => {
@@ -122,7 +97,7 @@ export default function ScenarioPanel({
               <button
                 key={pct}
                 onClick={() => setWhatIfPrice(Math.round(currentPrice * (1 + pct / 100) * 100) / 100)}
-                className="flex-1 text-xs py-0.5 bg-gray-700 hover:bg-gray-600 rounded"
+                className="flex-1 text-xs py-1.5 sm:py-0.5 bg-gray-700 hover:bg-gray-600 rounded"
               >
                 {pct >= 0 ? '+' : ''}{pct}%
               </button>
@@ -131,10 +106,11 @@ export default function ScenarioPanel({
         </div>
 
         <div>
-          <label className="block text-xs text-gray-400 mb-1">
+          <label htmlFor="what-if-iv" className="block text-xs text-gray-400 mb-1">
             What if IV is...
           </label>
           <input
+            id="what-if-iv"
             type="number"
             value={whatIfIV}
             onChange={(e) => {
@@ -149,7 +125,7 @@ export default function ScenarioPanel({
               <button
                 key={delta}
                 onClick={() => setWhatIfIV(Math.max(5, impliedVol + delta))}
-                className="flex-1 text-xs py-0.5 bg-gray-700 hover:bg-gray-600 rounded"
+                className="flex-1 text-xs py-1.5 sm:py-0.5 bg-gray-700 hover:bg-gray-600 rounded"
               >
                 {delta >= 0 ? '+' : ''}{delta}
               </button>
@@ -158,10 +134,11 @@ export default function ScenarioPanel({
         </div>
 
         <div>
-          <label className="block text-xs text-gray-400 mb-1">
+          <label htmlFor="what-if-days" className="block text-xs text-gray-400 mb-1">
             What if days left...
           </label>
           <input
+            id="what-if-days"
             type="number"
             value={whatIfDays}
             onChange={(e) => {
@@ -180,7 +157,7 @@ export default function ScenarioPanel({
               <button
                 key={days}
                 onClick={() => setWhatIfDays(days)}
-                className="flex-1 text-xs py-0.5 bg-gray-700 hover:bg-gray-600 rounded"
+                className="flex-1 text-xs py-1.5 sm:py-0.5 bg-gray-700 hover:bg-gray-600 rounded"
               >
                 {days}d
               </button>
@@ -209,7 +186,7 @@ export default function ScenarioPanel({
               formatter={formatPrice}
             />
             <ComparisonRow
-              label="Stock P&L"
+              label={`${stockPosition === 'short' ? 'Short' : 'Long'} Stock P&L`}
               current={currentScenario.stockPL}
               whatIf={whatIfScenario.stockPL}
               diff={diff.stockPLDiff}
@@ -232,13 +209,13 @@ export default function ScenarioPanel({
               formatter={formatPrice}
             />
             <ComparisonRow
-              label="Option P&L"
+              label={`${optionPosition === 'short' ? 'Short' : 'Long'} ${isCall ? 'Call' : 'Put'} P&L`}
               current={currentScenario.optionPL}
               whatIf={whatIfScenario.optionPL}
               diff={diff.optionPLDiff}
             />
             <ComparisonRow
-              label="Option Return"
+              label={optionPosition === 'short' ? 'P&L vs Premium' : 'Option Return'}
               current={currentScenario.optionReturn}
               whatIf={whatIfScenario.optionReturn}
               diff={whatIfScenario.optionReturn - currentScenario.optionReturn}
@@ -259,7 +236,7 @@ export default function ScenarioPanel({
               current={currentScenario.theta}
               whatIf={whatIfScenario.theta}
               diff={whatIfScenario.theta - currentScenario.theta}
-              formatter={(v) => `$${v.toFixed(2)}`}
+              formatter={formatPrice}
             />
           </tbody>
         </table>
