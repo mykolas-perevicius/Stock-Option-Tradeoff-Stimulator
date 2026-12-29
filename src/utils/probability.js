@@ -30,7 +30,9 @@ export function stockProbability(futurePrice, currentPrice, T, r, sigma) {
  */
 export function probBelow(targetPrice, currentPrice, T, r, sigma) {
   if (targetPrice <= 0) return 0;
-  if (T <= 0 || sigma <= 0) return currentPrice < targetPrice ? 1 : 0;
+  if (T <= 0) return currentPrice < targetPrice ? 1 : 0;
+  // No volatility: the price just drifts to its forward value.
+  if (sigma <= 0) return expectedPrice(currentPrice, T, r) < targetPrice ? 1 : 0;
 
   const mu = Math.log(currentPrice) + (r - 0.5 * sigma * sigma) * T;
   const sigmaSqrtT = sigma * Math.sqrt(T);

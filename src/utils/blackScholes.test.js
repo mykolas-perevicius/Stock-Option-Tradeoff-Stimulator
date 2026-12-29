@@ -69,9 +69,11 @@ describe('blackScholesCall', () => {
     expect(blackScholesCall(80, 100, 0, 0.05, 0.2)).toBe(0);
   });
 
-  it('returns intrinsic value when sigma is zero', () => {
-    expect(blackScholesCall(120, 100, 1, 0, 0.2)).toBeGreaterThan(0);
-    expect(blackScholesCall(120, 100, 1, 0.05, 0)).toBe(20);
+  it('discounts the strike when sigma is zero (regression: returned S - K)', () => {
+    expect(blackScholesCall(120, 100, 1, 0, 0)).toBe(20);
+    expect(blackScholesCall(120, 100, 1, 0.05, 0)).toBeCloseTo(120 - 100 * Math.exp(-0.05), 10);
+    // Must join up with the price for a very small sigma.
+    expect(blackScholesCall(120, 100, 1, 0.05, 0)).toBeCloseTo(blackScholesCall(120, 100, 1, 0.05, 1e-4), 4);
   });
 
   it('is non-negative', () => {
@@ -97,6 +99,14 @@ describe('blackScholesPut', () => {
   it('returns intrinsic value at expiration', () => {
     expect(blackScholesPut(80, 100, 0, 0.05, 0.2)).toBe(20);
     expect(blackScholesPut(120, 100, 0, 0.05, 0.2)).toBe(0);
+  });
+
+  it('keeps put-call parity when sigma is zero', () => {
+    for (const S of [80, 98, 120]) {
+      const c = blackScholesCall(S, 100, 1, 0.05, 0);
+      const p = blackScholesPut(S, 100, 1, 0.05, 0);
+      expect(c - p).toBeCloseTo(S - 100 * Math.exp(-0.05), 10);
+    }
   });
 });
 

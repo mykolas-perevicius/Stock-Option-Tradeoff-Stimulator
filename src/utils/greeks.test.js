@@ -59,6 +59,20 @@ describe('calcGamma', () => {
   });
 });
 
+describe('calcDelta at the edges', () => {
+  it('uses the discounted strike when sigma is zero (regression)', () => {
+    // S=98 is below K=100 but above K*e^(-rT)=95.12, so it finishes in the money.
+    expect(calcDelta(98, 100, 1, 0.05, 0, true)).toBe(1);
+    expect(calcDelta(98, 100, 1, 0.05, 0, false)).toBe(0);
+    expect(calcDelta(98, 100, 1, 0.05, 1e-4, true)).toBeCloseTo(1, 6);
+  });
+
+  it('compares with the plain strike at expiration', () => {
+    expect(calcDelta(98, 100, 0, 0.05, 0.2, true)).toBe(0);
+    expect(calcDelta(98, 100, 0, 0.05, 0.2, false)).toBe(-1);
+  });
+});
+
 describe('calcTheta', () => {
   it('is negative for ATM long call', () => {
     expect(calcTheta(100, 100, 0.5, 0.05, 0.3, true)).toBeLessThan(0);

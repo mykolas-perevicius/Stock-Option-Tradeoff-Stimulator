@@ -14,9 +14,11 @@ import { normalCDF, normalPDF, calcD1, calcD2 } from './blackScholes';
 export function calcDelta(S, K, T, r, sigma, isCall = true) {
   if (S <= 0 || K <= 0) return 0;
   if (T <= 0 || sigma <= 0) {
-    // At expiration, delta is 1 if ITM, 0 if OTM
-    if (isCall) return S > K ? 1 : 0;
-    return S < K ? -1 : 0;
+    // The outcome is certain, so delta is all or nothing: compare against the
+    // strike at expiration, or the discounted strike when sigma is zero.
+    const strike = T > 0 ? K * Math.exp(-r * T) : K;
+    if (isCall) return S > strike ? 1 : 0;
+    return S < strike ? -1 : 0;
   }
 
   const d1 = calcD1(S, K, T, r, sigma);

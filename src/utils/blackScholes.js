@@ -60,7 +60,8 @@ export function calcD2(S, K, T, r, sigma) {
 export function blackScholesCall(S, K, T, r, sigma) {
   if (S <= 0 || K <= 0) return 0;
   if (T <= 0) return Math.max(0, S - K);
-  if (sigma <= 0) return Math.max(0, S - K);
+  // No volatility: the stock grows at r, so the strike must be discounted.
+  if (sigma <= 0) return Math.max(0, S - K * Math.exp(-r * T));
 
   const d1 = calcD1(S, K, T, r, sigma);
   const d2 = d1 - sigma * Math.sqrt(T);
@@ -80,7 +81,7 @@ export function blackScholesCall(S, K, T, r, sigma) {
 export function blackScholesPut(S, K, T, r, sigma) {
   if (S <= 0 || K <= 0) return 0;
   if (T <= 0) return Math.max(0, K - S);
-  if (sigma <= 0) return Math.max(0, K - S);
+  if (sigma <= 0) return Math.max(0, K * Math.exp(-r * T) - S);
 
   const d1 = calcD1(S, K, T, r, sigma);
   const d2 = d1 - sigma * Math.sqrt(T);
