@@ -310,6 +310,38 @@ export default function App() {
   const handleManualMinPL = useCallback((v) => { userTouchedAxisRef.current = true; setMinPL(v); }, []);
   const handleManualMaxPL = useCallback((v) => { userTouchedAxisRef.current = true; setMaxPL(v); }, []);
 
+  // A quote still on its way would replace the inputs that were just loaded.
+  const cancelPendingQuote = useCallback(() => {
+    quoteReqIdRef.current++;
+    setIsLoading(false);
+  }, []);
+
+  // Put a saved setup on screen
+  const applyState = useCallback((state) => {
+    cancelPendingQuote();
+    setSymbol(state.symbol);
+    setCurrentPrice(state.currentPrice);
+    setStrikePrice(state.strikePrice);
+    setDaysToExpiry(state.daysToExpiry);
+    setMarketIV(state.marketIV);
+    setRiskFreeRate(state.riskFreeRate);
+    setInvestmentAmount(state.investmentAmount);
+    setIsCall(state.isCall);
+    setUserExpectedMove(state.userExpectedMove);
+    const a = state.axisSettings;
+    if (a) {
+      if (Number.isFinite(a.minPrice)) setMinPrice(a.minPrice);
+      if (Number.isFinite(a.maxPrice)) setMaxPrice(a.maxPrice);
+      if (Number.isFinite(a.minPL)) setMinPL(a.minPL);
+      if (Number.isFinite(a.maxPL)) setMaxPL(a.maxPL);
+      userTouchedAxisRef.current = true; // or auto-focus replaces the saved range
+    }
+    setLastUpdated(null);
+    setQuoteStatus('manual');
+    setQuoteName('');
+    setQuoteChange(0);
+  }, [cancelPendingQuote]);
+
   // Load URL parameters and initialize on mount
   useEffect(() => {
     // Load Groq API key from localStorage
@@ -383,41 +415,22 @@ export default function App() {
   // Load last saved state when user logs in
   useEffect(() => {
     if (!userId) return;
+    let cancelled = false; // set when the account changes before the reply
 
     const loadUserState = async () => {
       try {
         const lastState = await getLastState(userId);
+        if (cancelled) return;
         lastStateLoadedForRef.current = userId;
-        if (lastState) {
-          const state = simulationToState(lastState);
-          if (state) {
-            setSymbol(state.symbol);
-            setCurrentPrice(state.currentPrice);
-            setStrikePrice(state.strikePrice);
-            setDaysToExpiry(state.daysToExpiry);
-            setMarketIV(state.marketIV);
-            setRiskFreeRate(state.riskFreeRate);
-            setInvestmentAmount(state.investmentAmount);
-            setIsCall(state.isCall);
-            setUserExpectedMove(state.userExpectedMove);
-            if (state.axisSettings) {
-              const a = state.axisSettings;
-              if (Number.isFinite(a.minPrice)) setMinPrice(a.minPrice);
-              if (Number.isFinite(a.maxPrice)) setMaxPrice(a.maxPrice);
-              if (Number.isFinite(a.minPL)) setMinPL(a.minPL);
-              if (Number.isFinite(a.maxPL)) setMaxPL(a.maxPL);
-              userTouchedAxisRef.current = true;
-            }
-            console.log('Restored last session state');
-          }
-        }
+        if (lastState) applyState(simulationToState(lastState));
       } catch (err) {
         console.error('Failed to load last state:', err);
       }
     };
 
     loadUserState();
-  }, [userId]);
+    return () => { cancelled = true; };
+  }, [userId, applyState]);
 
   // Auto-save state (debounced) when user is logged in
   useEffect(() => {
@@ -452,29 +465,6 @@ export default function App() {
     marketIV, riskFreeRate, investmentAmount, isCall,
     userExpectedMove, minPrice, maxPrice, minPL, maxPL
   ]);
-
-  // Handler for loading saved setups
-  const handleLoadSetup = useCallback((state) => {
-    setSymbol(state.symbol);
-    setCurrentPrice(state.currentPrice);
-    setStrikePrice(state.strikePrice);
-    setDaysToExpiry(state.daysToExpiry);
-    setMarketIV(state.marketIV);
-    setRiskFreeRate(state.riskFreeRate);
-    setInvestmentAmount(state.investmentAmount);
-    setIsCall(state.isCall);
-    setUserExpectedMove(state.userExpectedMove);
-    if (state.axisSettings) {
-      setMinPrice(state.axisSettings.minPrice);
-      setMaxPrice(state.axisSettings.maxPrice);
-      setMinPL(state.axisSettings.minPL);
-      setMaxPL(state.axisSettings.maxPL);
-      userTouchedAxisRef.current = true; // or auto-focus replaces the saved range
-    }
-    setLastUpdated(null);
-    setQuoteStatus('manual');
-    console.log('Loaded saved setup');
-  }, []);
 
   // Current state object for SavedSetups component
   const currentState = useMemo(() => ({
@@ -533,6 +523,7 @@ export default function App() {
   const handleLoadPreset = useCallback((presetId) => {
     const preset = getPresetById(presetId);
     if (preset) {
+      cancelPendingQuote();
       setCurrentPrice(preset.params.currentPrice);
       setStrikePrice(preset.params.strikePrice);
       setDaysToExpiry(preset.params.daysToExpiry);
@@ -543,8 +534,9 @@ export default function App() {
       setIsCall(preset.params.isCall);
       setSymbol('');
       setLastUpdated(null);
+      setQuoteStatus('manual');
     }
-  }, []);
+  }, [cancelPendingQuote]);
 
   // Export handlers
   const handleExportPNG = useCallback(async () => {
@@ -610,7 +602,7 @@ export default function App() {
             <p className="text-gray-500 text-[11px] sm:text-xs hidden sm:block">Black-Scholes pricing • Log-normal distribution • Academic analysis</p>
           </div>
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <SavedSetups currentState={currentState} onLoadSetup={handleLoadSetup} />
+            <SavedSetups currentState={currentState} onLoadSetup={applyState} />
             <Link
               to="/volatility"
               className="px-2 sm:px-3 py-1.5 text-xs sm:text-sm bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"

@@ -1,28 +1,27 @@
+import { createLocalStore } from './localStore';
+
 /**
  * Saved setups kept in this browser, so that saving works without an account.
- * Entries have the same fields as user_simulations rows, plus `local: true`.
+ * Entries have the same fields as user_simulations rows.
  */
-const STORAGE_KEY = 'saved_setups';
-
-export function getLocalSetups() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return Array.isArray(stored) ? stored : [];
-  } catch {
-    return [];
-  }
-}
+export const setupStore = createLocalStore('setup:', (s) =>
+  typeof s.name === 'string'
+  // Only the axis range is an object; React can't show one anywhere else.
+  && Object.entries(s).every(([key, value]) => key === 'axis_settings' || typeof value !== 'object' || value === null));
 
 /**
- * Save a setup, replacing any with the same name. Newest first.
- * Throws if the browser refuses, e.g. when storage is full or blocked.
+ * Turn stored entries into rows for the list. `local` is always set here and
+ * not read from storage: it decides whether deleting touches the account.
  */
+export function toLocalSetups(items) {
+  return items.map((s) => ({ ...s, name: s.id, id: `local-${s.id}`, local: true }));
+}
+
+/** Save a setup, replacing any with the same name. */
 export function saveLocalSetup(setup) {
-  const others = getLocalSetups().filter((s) => s.name !== setup.name);
-  const entry = { ...setup, id: `local-${setup.name}`, local: true };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify([entry, ...others]));
+  setupStore.save(setup.name, setup);
 }
 
 export function deleteLocalSetup(name) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(getLocalSetups().filter((s) => s.name !== name)));
+  setupStore.remove(name);
 }

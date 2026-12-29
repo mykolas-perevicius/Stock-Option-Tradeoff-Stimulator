@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   supabase,
   isSupabaseConfigured,
@@ -26,6 +26,19 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [apiKeys, setApiKeys] = useState(() => getStoredApiKeys());
+  // The account signed in right now, for replies that arrive after a switch.
+  const userIdRef = useRef(null);
+
+  // Show a session's user and load their API keys, or fall back to the ones in
+  // this browser when signed out.
+  const applySession = (session) => {
+    const userId = session?.user?.id ?? null;
+    // Drop the last account's keys right away, not when the new ones arrive.
+    if (userId === null || userId !== userIdRef.current) setApiKeys(getStoredApiKeys());
+    userIdRef.current = userId;
+    setUser(session?.user ?? null);
+    if (userId) loadUserApiKeys(userId);
+  };
 
   // Check auth state on mount
   useEffect(() => {
@@ -42,10 +55,8 @@ export function AuthProvider({ children }) {
     // onAuthStateChange listener below still signs the user in.
     withTimeout(supabase.auth.getSession(), SESSION_TIMEOUT)
       .then(({ data: { session } }) => {
-        setUser(session?.user ?? null);
-        if (session?.user) {
-          loadUserApiKeys(session.user.id);
-        }
+        // A sign-in that finished first is newer than this answer.
+        if (userIdRef.current === null) applySession(session);
       })
       .catch((err) => {
         console.warn('Supabase getSession failed:', err?.message || err);
@@ -56,13 +67,7 @@ export function AuthProvider({ children }) {
 
     // Listen for auth changes
     const { data: { subscription } } = onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        loadUserApiKeys(session.user.id);
-      } else {
-        // Fall back to localStorage when logged out
-        setApiKeys(getStoredApiKeys());
-      }
+      applySession(session);
     });
 
     return () => subscription.unsubscribe();
@@ -72,6 +77,7 @@ export function AuthProvider({ children }) {
   const loadUserApiKeys = async (userId) => {
     try {
       const keys = await getUserApiKeys(userId);
+      if (userIdRef.current !== userId) return;
       // Keys entered in this browser stay usable; an account key wins.
       const keyMap = { ...getStoredApiKeys() };
       keys.forEach(({ provider, api_key }) => {
@@ -80,6 +86,7 @@ export function AuthProvider({ children }) {
       setApiKeys(keyMap);
     } catch (error) {
       console.error('Failed to load API keys:', error);
+      if (userIdRef.current !== userId) return;
       // Fall back to localStorage
       setApiKeys(getStoredApiKeys());
     }

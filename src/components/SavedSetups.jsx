@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   getUserSimulations,
@@ -8,7 +8,8 @@ import {
   stateToSimulation,
 } from '../lib/supabase';
 import { setupErrorMessage } from '../lib/supabaseErrors';
-import { getLocalSetups, saveLocalSetup, deleteLocalSetup } from '../utils/localSetups';
+import { setupStore, toLocalSetups, saveLocalSetup, deleteLocalSetup } from '../utils/localSetups';
+import { useLocalStore } from '../hooks/useLocalStore';
 
 /**
  * SavedSetups - Dropdown for managing saved simulation setups
@@ -16,10 +17,18 @@ import { getLocalSetups, saveLocalSetup, deleteLocalSetup } from '../utils/local
  */
 export default function SavedSetups({ currentState, onLoadSetup }) {
   const { user } = useAuth();
-  const [accountSetups, setAccountSetups] = useState([]);
-  const [localSetups, setLocalSetups] = useState(() => getLocalSetups());
-  // Checking user here too hides account setups that arrive after a sign-out.
-  const setups = [...(user ? accountSetups : []), ...localSetups];
+  // Keyed on the id: supabase-js hands out a new user object on every refresh.
+  const userId = user?.id ?? null;
+  // Always the account on screen, for replies that arrive after a switch.
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  // Kept with their owner, so one account's setups never show under another.
+  const [accountSetups, setAccountSetups] = useState({ userId: null, rows: [] });
+  const { items: localItems, unreadable } = useLocalStore(setupStore);
+  const setups = [
+    ...(userId && accountSetups.userId === userId ? accountSetups.rows : []),
+    ...toLocalSetups(localItems),
+  ];
   const [loading, setLoading] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showSaveDialog, setShowSaveDialog] = useState(false);
@@ -28,28 +37,26 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
   const [error, setError] = useState(null); // shown in the save dialog
   const [listError, setListError] = useState(null); // shown above the list
 
-  // Load setups when user logs in
+  // Load setups when the account changes
   useEffect(() => {
-    if (user) {
-      loadSetups();
-    } else {
-      setAccountSetups([]);
-      setListError(null);
-    }
-  }, [user]);
+    setListError(null);
+    setLoading(false);
+    if (userId) loadSetups();
+  }, [userId]);
 
   const loadSetups = async () => {
-    if (!user) return;
     setLoading(true);
     setListError(null);
     try {
-      const data = await getUserSimulations(user.id);
-      setAccountSetups(data);
+      const rows = await getUserSimulations(userId);
+      if (userIdRef.current === userId) setAccountSetups({ userId, rows });
     } catch (err) {
       console.error('Failed to load setups:', err);
-      setListError(setupErrorMessage(err, "Couldn't load your setups. Please try again."));
+      if (userIdRef.current === userId) {
+        setListError(setupErrorMessage(err, "Couldn't load your setups. Please try again."));
+      }
     } finally {
-      setLoading(false);
+      if (userIdRef.current === userId) setLoading(false);
     }
   };
 
@@ -70,12 +77,11 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
     setSaving(true);
     setError(null);
     try {
-      if (user) {
-        await saveSimulation(user.id, name, currentState);
-        await loadSetups();
+      if (userId) {
+        await saveSimulation(userId, name, currentState);
+        if (userIdRef.current === userId) await loadSetups();
       } else {
         saveLocalSetup({ name, ...stateToSimulation(currentState) });
-        setLocalSetups(getLocalSetups());
       }
       setShowSaveDialog(false);
       setNewName('');
@@ -102,10 +108,9 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
     try {
       if (setup.local) {
         deleteLocalSetup(setup.name);
-        setLocalSetups(getLocalSetups());
       } else {
-        await deleteSimulation(user.id, setup.name);
-        await loadSetups();
+        await deleteSimulation(userId, setup.name);
+        if (userIdRef.current === userId) await loadSetups();
       }
     } catch (err) {
       console.error('Failed to delete setup:', err);
@@ -117,6 +122,7 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
     <div className="relative">
       <button
         onClick={() => setShowDropdown(!showDropdown)}
+        aria-expanded={showDropdown}
         className="px-3 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors flex items-center gap-2"
       >
         <span>📁</span>
@@ -154,24 +160,30 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
                 <div
                   key={setup.id}
                   onClick={() => handleLoad(setup)}
-                  className="px-3 py-2 hover:bg-gray-700 cursor-pointer flex items-center justify-between group"
+                  className="px-3 py-2 hover:bg-gray-700 cursor-pointer flex items-center justify-between"
                 >
-                  <div>
-                    <div className="text-sm font-medium">{setup.name}</div>
+                  <button type="button" className="flex-1 min-w-0 text-left">
+                    <div className="text-sm font-medium break-words">{setup.name}</div>
                     <div className="text-xs text-gray-400">
                       {setup.symbol || 'Custom'} • ${setup.current_price} • {setup.is_call ? 'Call' : 'Put'}
                       {setup.local && ' • This browser only'}
                     </div>
-                  </div>
+                  </button>
                   <button
                     onClick={(e) => handleDelete(setup, e)}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-red-400 hover:text-red-300 transition-opacity"
+                    className="px-2 py-1 text-red-400 hover:text-red-300"
                     title="Delete setup"
+                    aria-label={`Delete setup ${setup.name}`}
                   >
                     ×
                   </button>
                 </div>
               ))
+            )}
+            {unreadable > 0 && (
+              <p className="p-3 text-xs text-gray-400">
+                {unreadable} saved {unreadable === 1 ? 'setup' : 'setups'} in this browser couldn't be read.
+              </p>
             )}
           </div>
 
@@ -189,7 +201,7 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
       {/* Save dialog */}
       {showSaveDialog && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-gray-800 rounded-lg p-4 w-80">
+          <div role="dialog" aria-label="Save setup" className="bg-gray-800 rounded-lg p-4 w-80">
             <h4 className="text-lg font-semibold mb-4">Save Setup</h4>
 
             <input
@@ -197,6 +209,7 @@ export default function SavedSetups({ currentState, onLoadSetup }) {
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Setup name..."
+              aria-label="Setup name"
               className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded mb-2 focus:outline-none focus:border-purple-500"
               autoFocus
               onKeyDown={(e) => e.key === 'Enter' && handleSave()}

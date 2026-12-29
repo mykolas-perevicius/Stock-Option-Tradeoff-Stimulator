@@ -78,6 +78,8 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
       twelveData.js          # Twelve Data API (key required)
       alphaVantage.js        # Alpha Vantage API (key required)
       fmp.js                 # Financial Modeling Prep (key required)
+  /hooks
+    useLocalStore.js         # Keeps a localStore list in step with other tabs
   /contexts
     AuthContext.jsx          # Supabase auth context
   /lib
