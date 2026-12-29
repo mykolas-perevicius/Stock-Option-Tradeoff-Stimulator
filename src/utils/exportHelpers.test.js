@@ -61,6 +61,21 @@ describe('parseURLParams', () => {
     expect(parseURLParams().currentPrice).toBe(100);
   });
 
+  it('uses the defaults for missing or empty fields (regression: became 0)', () => {
+    setSearch('?s=100&iv=');
+    const p = parseURLParams();
+    expect(p.strikePrice).toBe(105);
+    expect(p.daysToExpiry).toBe(30);
+    expect(p.impliedVol).toBe(30);
+    expect(p.riskFreeRate).toBe(5);
+    expect(p.investmentAmount).toBe(10000);
+  });
+
+  it('keeps an explicit zero rate', () => {
+    setSearch('?s=100&r=0');
+    expect(parseURLParams().riskFreeRate).toBe(0);
+  });
+
   it('strips non-allowed chars from symbol and caps length', () => {
     setSearch('?s=100&sym=<script>alert(1)</script>aaaaaaaaaaaaaaa');
     const sym = parseURLParams().symbol;

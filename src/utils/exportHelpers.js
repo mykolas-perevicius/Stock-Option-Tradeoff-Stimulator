@@ -215,7 +215,11 @@ export function parseURLParams() {
   if (!urlParams.has('s')) return null;
 
   const pickFinite = (key, fallback) => {
-    const n = Number(urlParams.get(key));
+    const raw = urlParams.get(key);
+    // Number(null) and Number('') are both 0, not NaN, so check for a missing
+    // value first or it never reaches the fallback.
+    if (!raw?.trim()) return fallback;
+    const n = Number(raw);
     return Number.isFinite(n) ? n : fallback;
   };
 
