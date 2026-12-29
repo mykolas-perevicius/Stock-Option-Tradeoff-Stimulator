@@ -87,7 +87,9 @@ export function garmanKlassVolatility(ohlcData) {
 
   if (n < 2) return 0;
 
-  const annualizedVol = Math.sqrt((sum / n) * 252) * 100;
+  // Bad ticks (a close outside the high-low range) can push the sum below
+  // zero, which would come out as NaN.
+  const annualizedVol = Math.sqrt(Math.max(0, sum / n) * 252) * 100;
 
   return annualizedVol;
 }
