@@ -10,6 +10,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+from string import Template
 import sys
 import time
 
@@ -113,7 +114,13 @@ def publish(host, spec, image=None, previous=None):
             launch(spec, image)
             action = f"reverse_proxy {spec['container']}:{spec['port']}"
         else:
-            action = f"root * /etc/caddy/sites/{host}/public\n file_server"
+            camera = "(self)" if spec.get("camera") else "()"
+            action = (f"root * /etc/caddy/sites/{host}/public\n"
+                      f' header Permissions-Policy "camera={camera}, microphone=()"\n'
+                      ' header Cache-Control "no-cache"\n'
+                      ' header X-Content-Type-Options nosniff\n'
+                      ' header /*.wasm Content-Type application/wasm\n'
+                      ' encode zstd gzip\n file_server')
         tmp.write_text(f"{host} {{\n {action}\n}}\n")
         tmp.replace(route)
         reload_gateway()
@@ -154,7 +161,7 @@ def add(args):
     try:
         if args.static:
             shutil.copytree(src, folder / "public")
-            publish(host, {})
+            publish(host, {"camera": args.camera})
         else:
             publish(host, {"image": args.image, "port": args.port}, args.image)
     except BaseException:
@@ -183,7 +190,7 @@ def update_images(offline=False, restore=False):
     failures = []
     for path in sorted(SITES.glob("*/site.json")):
         old = json.loads(path.read_text())
-        if not old:
+        if not old.get("image"):
             continue
         name = path.parent.name
         check_host(name)
@@ -229,6 +236,59 @@ def status():
             print(f"{name:38} DOWN    ?")
 
 
+def render_index(host):
+    # Only include kit-managed sites. Manual routes may be private.
+    names = {primary()}
+    for file in SITES.glob("*/site.json"):
+        if not json.loads(file.read_text()).get("index"):
+            names.add(file.parent.name)
+    rows, online = [], 0
+    https_port = port()
+    suffix = "" if https_port == 443 else f":{https_port}"
+    for name in sorted(names - {host}):
+        if name != "localhost":
+            check_host(name)
+        try:
+            code, days = probe(name, https_port)
+            up = 200 <= code < 400 and days > 0
+        except (OSError, ValueError, IndexError, subprocess.CalledProcessError):
+            up = False
+        online += up
+        label = "Online" if up else "Check"
+        style = "" if up else ' class="down"'
+        rows.append(f'<li><a href="https://{name}{suffix}/"><strong>{name}</strong>'
+                    f'<span{style}>{label} ↗</span></a></li>')
+    now = time.gmtime()
+    page = Template((ROOT / "index.template.html").read_text()).substitute(
+        online=online, total=len(rows), rows="\n".join(rows),
+        iso=time.strftime("%Y-%m-%dT%H:%M:%SZ", now), when=time.strftime("%d %b %Y, %H:%M", now))
+    target = SITES / host / "public" / "index.html"
+    temp = target.with_suffix(".pending")
+    temp.write_text(page)
+    temp.replace(target)
+
+
+def directory(host):
+    if host is None:
+        for file in SITES.glob("*/site.json"):
+            if json.loads(file.read_text()).get("index"):
+                render_index(file.parent.name)
+        return
+    check_host(host)
+    folder = SITES / host
+    if host == primary() or folder.exists() or (SITES / (host + ".caddy")).exists():
+        raise ValueError("Site already exists")
+    folder.mkdir()
+    try:
+        (folder / "public").mkdir()
+        render_index(host)
+        publish(host, {"index": True})
+    except BaseException:
+        shutil.rmtree(folder)
+        raise
+    print(f"Serving https://{host}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="action", required=True)
@@ -238,8 +298,12 @@ def main():
     group.add_argument("--static", type=Path)
     group.add_argument("--image")
     a.add_argument("--port", type=int)
+    a.add_argument("--camera", action="store_true")
     sub.add_parser("remove-site").add_argument("host")
     sub.add_parser("status")
+    index = sub.add_parser("site-index").add_mutually_exclusive_group(required=True)
+    index.add_argument("host", nargs="?")
+    index.add_argument("--refresh", action="store_true")
     sub.add_parser("restore-sites")
     sub.add_parser("refresh").add_argument("--offline", action="store_true")
     sub.add_parser("check")
@@ -249,6 +313,8 @@ def main():
         args.static = args.static.resolve()
         if args.port is not None:
             parser.error("--port requires --image")
+    if getattr(args, "camera", False) and not args.static:
+        parser.error("--camera requires --static")
     os.chdir(ROOT)
     os.umask(0o077)
     if args.action == "status":
@@ -263,6 +329,8 @@ def main():
     if args.action != "refresh":
         lock = (STATE / "lock").open("a")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    if args.action == "site-index":
+        return directory(args.host)
     if args.action in ("refresh", "restore-sites"):
         return update_images(getattr(args, "offline", False), args.action == "restore-sites")
     check_host(args.host)

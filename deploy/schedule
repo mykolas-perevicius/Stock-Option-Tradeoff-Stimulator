@@ -7,4 +7,5 @@ cat <<CRON
 # Shared gateway maintenance. Server local time.
 17 2 * * * PATH=/usr/local/bin:/usr/bin:/bin $dir/vault run
 17 4 * * 2 PATH=/usr/local/bin:/usr/bin:/bin $dir/security-update
+*/5 * * * * PATH=/usr/local/bin:/usr/bin:/bin $dir/site-index --refresh
 CRON

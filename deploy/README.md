@@ -11,6 +11,12 @@
 
 ---
 
+## Project directory
+
+See [the seven project recipes](PROJECTS.md) for the source branches, build steps, exact commands and free hosting alternatives. To publish an optional phone-friendly directory, point a separate hostname at the gateway and run `./deploy/site-index projects.example.com`. It lists the primary site and every kit-managed site with a timestamp and a local HTTPS result. Anyone with access can see the names. Leave it off for private projects.
+
+Run `./deploy/site-index --refresh` after changes. The new line in `./deploy/schedule` refreshes existing directories every five minutes. Add just that line if the other jobs are already installed. During maintenance a busy lock can skip a refresh. Remove the page with `./deploy/remove-site projects.example.com`. Use `--camera` with `add-site --static` only when that origin needs camera permission. Existing static copies retain their original headers until re-added.
+
 ## Managing sites (1–3 min each)
 
 Use your own DNS names in the commands above. For each site point DNS at this server first. Run commands as the same trusted Docker user. The gateway is the only public listener. Caddy validates the new route, reloads in place and checks the local HTTPS response. Allow up to a minute for initial issuance. A failed check restores the old entry. Site changes share a lock with updates and backups. Retry a busy operation later.
@@ -41,7 +47,7 @@ Edit deploy/state/vault/env using literal Docker env-file values, without quotes
 ./deploy/vault run        # upload, restore, verify, then expire old snapshots
 ./deploy/vault snapshots
 ./deploy/vault drill      # repeat the verified restore on demand
-./deploy/schedule         # print two lines to add once with crontab -e
+./deploy/schedule         # print the jobs to add once with crontab -e
 ```
 
 Install cron, ensure its service is running and use the Docker user's crontab. Use a checkout path without spaces. Check cron mail or configure job alerts. The daily 02:17 local backup retains the latest two plus seven daily, four weekly and six monthly snapshots. These groups overlap. Expiration and pruning run only after a complete restore with file verification in a temporary Docker volume. Leave disk space for that copy. Backup time depends on data size and bandwidth. Use a dedicated repository because prune operates across it.
