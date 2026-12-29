@@ -2,14 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { fetchQuote } from '../api/stockQuote';
 import { yfinanceProvider } from '../api/providers/yfinance';
 import { useLocalStore } from '../hooks/useLocalStore';
-import { formatCurrency, formatPercent, formatPrice } from '../utils/statistics';
+import { formatCurrency, formatPrice } from '../utils/statistics';
 import { addDays, formatDate, marketDate } from '../utils/marketDate';
 import {
   tradeStore, valueTrade, settlementClose, tradeSize,
   entryDate, expiryDate, daysLeft, isExpired,
 } from '../utils/paperTrades';
-
-const tone = (n) => (Math.round(n) > 0 ? 'text-green-400' : Math.round(n) < 0 ? 'text-red-400' : 'text-gray-300');
+import Outcome, { tone } from './Outcome';
 
 /**
  * Paper trades and what they are worth now.
@@ -224,15 +223,5 @@ function TradeCard({ trade, expired, result, failed, now, onOpen, onRemove }) {
         </button>
       </div>
     </li>
-  );
-}
-
-function Outcome({ label, profit, percent }) {
-  return (
-    <div className="bg-gray-900 rounded p-2 min-w-0">
-      <div className="text-xs text-gray-400">{label}</div>
-      <div className={`text-lg font-bold ${tone(profit)}`}>{formatCurrency(profit)}</div>
-      <div className={`text-xs ${tone(profit)}`}>{profit > 0 ? '+' : ''}{formatPercent(percent)}</div>
-    </div>
   );
 }

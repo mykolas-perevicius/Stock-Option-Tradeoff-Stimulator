@@ -50,6 +50,8 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     ScenarioPanel.jsx        # What-if analysis
     MultiStrikePanel.jsx     # Multi-strike comparison
     TrackTradeBar.jsx        # "Track this trade" button
+    ReplayPanel.jsx          # Replay History tab: a setup followed over past prices
+    Outcome.jsx              # A profit in dollars and percent
     TradesPanel.jsx          # My Trades tab: paper trades valued with live quotes
     ControlPanel.jsx         # Main input controls
     AxisControls.jsx         # Chart range presets and manual controls
@@ -72,6 +74,7 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     localStore.js            # Safe lists in localStorage, one key per item
     localSetups.js           # Saved setups in localStorage (no account needed)
     paperTrades.js           # Paper trade storage, valuation and settlement
+    replay.js                # Replays: real closes, modelled option, no hindsight
     marketDate.js            # Calendar dates in New York
     position.js              # Position sizing, profit when bought or sold
   /api
@@ -300,3 +303,7 @@ When modifying state or calculations:
 3. Check that Greeks panel reflects adjusted sigma
 4. Verify multi-strike comparison uses adjusted probabilities
 5. Ensure time decay animation uses adjusted sigma
+6. Sold positions (Sell Call, Sell Put, Short Stock) → every tab shows the opposite profit
+
+The browser test (`tests/browser/smoke.mjs`) runs on every push. It answers all
+network requests itself, so add a mock there when the app calls a new endpoint.

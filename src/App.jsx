@@ -26,6 +26,7 @@ import VolatilityControls from './components/VolatilityControls';
 const TimeDecayChart = lazy(() => import('./components/TimeDecayChart'));
 const ScenarioPanel = lazy(() => import('./components/ScenarioPanel'));
 const MultiStrikePanel = lazy(() => import('./components/MultiStrikePanel'));
+const ReplayPanel = lazy(() => import('./components/ReplayPanel'));
 const TradesPanel = lazy(() => import('./components/TradesPanel'));
 const AIInterpretation = lazy(() => import('./components/AIInterpretation'));
 
@@ -110,6 +111,7 @@ export default function App() {
   const [allVolatilities, setAllVolatilities] = useState({});
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0); // goes up to try again
 
   // Refs for export
   const chartRef = useRef(null);
@@ -378,13 +380,14 @@ export default function App() {
 
   // Fetch historical data when symbol changes (for IV calculations).
   useEffect(() => {
-    if (!symbol) return;
     const reqId = ++historyReqIdRef.current;
+    // One symbol's prices must not stay on screen under another's name.
+    setHistoricalData({ closePrices: [], ohlcData: [] });
+    setHistoryError(null);
+    setIsLoadingHistory(!!symbol);
+    if (!symbol) return;
 
     const fetchHistoricalData = async () => {
-      setIsLoadingHistory(true);
-      setHistoryError(null);
-
       try {
         const history = await yfinanceProvider.fetchHistory(symbol, '1y');
         if (reqId !== historyReqIdRef.current) return;
@@ -396,14 +399,13 @@ export default function App() {
         if (reqId !== historyReqIdRef.current) return;
         console.warn('Failed to fetch historical data:', error.message);
         setHistoryError(error.message);
-        setHistoricalData({ closePrices: [], ohlcData: [] });
       } finally {
         if (reqId === historyReqIdRef.current) setIsLoadingHistory(false);
       }
     };
 
     fetchHistoricalData();
-  }, [symbol]);
+  }, [symbol, historyAttempt]);
 
   // Calculate all volatilities when historical data or market IV changes
   useEffect(() => {
@@ -860,6 +862,7 @@ export default function App() {
             { id: 'greeks', label: 'Greeks' },
             { id: 'decay', label: 'Time Decay' },
             { id: 'scenarios', label: 'Scenarios' },
+            { id: 'replay', label: 'Replay History' },
             { id: 'trades', label: 'My Trades' },
           ].map((tab) => (
             <button
@@ -987,6 +990,28 @@ export default function App() {
               totalPremiumPaid={totalPremiumPaid}
               stockPosition={stockPosition}
               optionPosition={optionPosition}
+            />
+          </Suspense>
+        )}
+
+        {activeTab === 'replay' && (
+          <Suspense fallback={<TabLoader />}>
+            <ReplayPanel
+              symbol={symbol}
+              bars={historicalData.ohlcData}
+              isLoading={isLoadingHistory}
+              failed={!!historyError}
+              onRetry={() => setHistoryAttempt((n) => n + 1)}
+              setup={{
+                currentPrice,
+                strikePrice,
+                daysToExpiry,
+                riskFreeRate,
+                investmentAmount,
+                isCall,
+                stockPosition,
+                optionPosition,
+              }}
             />
           </Suspense>
         )}

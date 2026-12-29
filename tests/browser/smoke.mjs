@@ -276,6 +276,67 @@ for (const [name, viewport] of Object.entries({
     check(await page.evaluate(() => localStorage.getItem('trade:damaged')) === 'null', 'trades: the damaged entry was changed');
   });
 
+  await part('replay', async () => {
+    const usd = (n) => `$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
+    const dayName = (bar) => new Date(bar.date.slice(0, 10))
+      .toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
+    const panel = page.locator('main');
+    const replayTab = page.getByRole('tab', { name: 'Replay History' });
+    await open(`${PARAMS}&sym=AAPL`);
+    await replayTab.click();
+
+    const start = bars[100];
+    const expiryDay = isoDay(new Date(Date.parse(start.date.slice(0, 10)) + 30 * 86_400_000));
+    const final = bars.find((bar) => bar.date.slice(0, 10) >= expiryDay);
+    await page.getByLabel('Start date').fill(start.date.slice(0, 10));
+    await panel.getByText(`On ${dayName(start)}, AAPL closed at $${start.close.toFixed(2)}`).waitFor();
+    check(await panel.getByText('are modelled and are not real quotes').isVisible(), 'replay: does not say that option prices are modelled');
+
+    // Step with the button, then with the keyboard.
+    await button('Next day').click();
+    await panel.locator('dd', { hasText: dayName(bars[101]) }).waitFor();
+    const slider = page.getByLabel('Day of the replay');
+    await slider.focus();
+    await page.keyboard.press('ArrowRight');
+    check(await slider.inputValue() === '2', `replay: the arrow key should reach day 2, not ${await slider.inputValue()}`);
+    check(await panel.locator('dd', { hasText: dayName(bars[102]) }).count() === 1, 'replay: day 2 shows another date');
+    await checkPage('Replay History');
+
+    // Play to the end. The stock side is simple enough to work out here.
+    await button('▶ Play').click();
+    const stock = (10000 / start.close) * (final.close - start.close);
+    await panel.getByText(`By ${dayName(final)} the option`).waitFor({ timeout: 20_000 });
+    const summary = await panel.getByText(`By ${dayName(final)} the option`).innerText();
+    check(summary.includes(`the stock ${stock >= 0 ? 'made' : 'lost'} ${usd(stock)}.`), `replay: expected the stock at ${usd(stock)}: ${summary}`);
+    check(await panel.locator('.recharts-line path').count() >= 2, 'replay: the chart has no lines');
+    await shoot('replay');
+
+    const before = await page.getByLabel('Start date').inputValue();
+    await button('Random day').click();
+    await page.waitForFunction((old) => document.getElementById('replay-start').value !== old, before);
+    check(await slider.inputValue() === '0', 'replay: a new start should go back to day 0');
+
+    // Another symbol must not show these prices.
+    market.bars = bars.map((bar) => ({ ...bar, close: 50, open: 50, high: 50, low: 50 }));
+    await button('TSLA').click();
+    await panel.getByText('TSLA closed at $50.00').waitFor();
+
+    market.bars = bars.slice(-20);
+    await open(`${PARAMS}&sym=NEW`);
+    await replayTab.click();
+    await panel.getByText(/NEW has only \d+ days of past prices/).waitFor();
+    market.bars = bars;
+
+    market.down = true;
+    await open(`${PARAMS}&sym=AAPL`);
+    await replayTab.click();
+    await panel.getByText("Couldn't load past prices for AAPL").waitFor();
+    await checkPage('Replay History with the backend down');
+    market.down = false;
+    await button('Try again').click();
+    await page.getByLabel('Start date').waitFor();
+  });
+
   await context.close();
 }
 
