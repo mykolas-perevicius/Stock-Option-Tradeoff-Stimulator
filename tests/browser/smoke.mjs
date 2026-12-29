@@ -303,7 +303,7 @@ for (const [name, viewport] of Object.entries({
     await checkPage('Replay History');
 
     // Play to the end. The stock side is simple enough to work out here.
-    await button('▶ Play').click();
+    await button('Play replay').click();
     const stock = (10000 / start.close) * (final.close - start.close);
     await panel.getByText(`By ${dayName(final)} the option`).waitFor({ timeout: 20_000 });
     const summary = await panel.getByText(`By ${dayName(final)} the option`).innerText();

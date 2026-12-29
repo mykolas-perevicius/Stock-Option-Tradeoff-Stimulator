@@ -22,6 +22,7 @@ describe('sizePosition', () => {
   it('is not thrown off by rounding when the money is exactly enough', () => {
     // 3 x 0.07 x 100 is 21.000000000000004 and 0.07 x 100 is 7.000000000000001.
     expect(sizePosition(379, 175, 3.79).overBudget).toBe(false);
+    expect(sizePosition(100, 175, 1.1).totalPremium).toBe(110); // not 110.00000000000001
     expect(sizePosition(3 * 0.07 * 100, 10, 0.07).contracts).toBe(3);
   });
 });

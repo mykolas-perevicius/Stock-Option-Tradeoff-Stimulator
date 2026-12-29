@@ -155,7 +155,12 @@ function Player({ symbol, history, range, setup }) {
       </p>
 
       <div className="flex flex-wrap items-center gap-2 mb-2">
-        <button type="button" onClick={handlePlay} className={`px-4 py-2 text-sm rounded font-medium transition-colors ${isPlaying ? 'bg-red-600 hover:bg-red-500' : 'bg-green-600 hover:bg-green-500'}`}>
+        <button
+          type="button"
+          onClick={handlePlay}
+          aria-label={isPlaying ? 'Pause replay' : isDone ? 'Play replay again' : 'Play replay'}
+          className={`px-4 py-2 text-sm rounded font-medium transition-colors ${isPlaying ? 'bg-red-600 hover:bg-red-500' : 'bg-green-600 hover:bg-green-500'}`}
+        >
           {isPlaying ? '⏸ Pause' : isDone ? '↺ Play again' : '▶ Play'}
         </button>
         <button type="button" onClick={() => goTo(at - 1)} disabled={at === 0} className={stepButton}>Previous day</button>

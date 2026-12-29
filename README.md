@@ -24,8 +24,12 @@ A full-featured, academic-grade simulator for comparing stock ownership versus o
 - Preset scenarios for common market conditions
 - User accounts with Supabase auth
 
+### Try It Over Time (No Login)
+- **My Trades** - Track a setup as a paper trade and come back to see how it did against the stock. Option values are estimates until expiry, then settle at the closing price
+- **Replay History** - Take a setup back to a day in the past year and step through what followed. Stock prices are real, option prices are modelled with the volatility known on the start date
+- **Save/Load Setups** - Save your simulation configurations with custom names, in your browser or in your account
+
 ### User Features (Login Required)
-- **Save/Load Setups** - Save your simulation configurations with custom names
 - **Auto-save State** - Your last session is automatically restored on login
 - **Protected Options Data** - Advanced options analytics page (coming soon)
 

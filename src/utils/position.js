@@ -13,7 +13,7 @@ export function sizePosition(investment, stockPrice, premium) {
     sharesOwned: stockPrice > 0 ? investment / stockPrice : 0,
     contracts,
     optionShares: contracts * 100,
-    totalPremium: contracts * premium * 100,
+    totalPremium: Math.round(contracts * premium * 10_000) / 100, // whole cents
     overBudget: affordable < 1,
   };
 }
