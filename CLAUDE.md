@@ -79,7 +79,7 @@ VITE_YFINANCE_BACKEND_URL=https://stock-options-backend-62j0.onrender.com  # Pro
     position.js              # Position sizing, profit when bought or sold
   /api
     stockQuote.js            # Quote fetching with provider factory
-    groqApi.js               # AI integration (optional)
+    aiApi.js                 # AI explanation: Gemini, then Groq, then built in
     /providers               # Multi-provider API system
       index.js               # Provider registry and factory
       yahoo.js               # Yahoo Finance (free, no key)
@@ -307,3 +307,4 @@ When modifying state or calculations:
 
 The browser test (`tests/browser/smoke.mjs`) runs on every push. It answers all
 network requests itself, so add a mock there when the app calls a new endpoint.
+It needs a build that has accounts switched on; see the build step in `ci.yml`.
