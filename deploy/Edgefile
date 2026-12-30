@@ -1,0 +1,18 @@
+{
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+http://:8081 {
+	respond /health "ok"
+}
+
+{$SITE_HOST} {
+	reverse_proxy options-site:8080 {
+		header_up X-Real-IP {client_ip}
+	}
+}
+
+import /etc/caddy/sites/*.caddy

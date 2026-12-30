@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Print a user crontab fragment. No installation or root privileges required.
+set -euo pipefail
+dir=$(cd "$(dirname "$0")" && pwd)
+[[ $dir =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo "Use a simple path without spaces" >&2; exit 1; }
+cat <<CRON
+# Shared gateway maintenance. Server local time.
+17 2 * * * PATH=/usr/local/bin:/usr/bin:/bin $dir/vault run
+17 4 * * 2 PATH=/usr/local/bin:/usr/bin:/bin $dir/security-update
+*/5 * * * * PATH=/usr/local/bin:/usr/bin:/bin $dir/site-index --refresh
+CRON

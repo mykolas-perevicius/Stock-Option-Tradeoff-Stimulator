@@ -1,0 +1,32 @@
+#!/bin/busybox sh
+/bin/busybox --install -s /bin
+export PATH=/bin HOME=/root GOMAXPROCS=1
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+ip link set lo up
+echo "127.0.0.1 localhost" >/etc/hosts
+grep -E 'MemTotal|SwapTotal' /proc/meminfo
+for i in 0 1 2 3 4 5; do
+  port=$((8080+i))
+  mkdir /s$i
+  head -c 4096 /dev/zero | tr '\000' "$i" > /s$i/index.html
+  echo "s$i.localhost {
+    reverse_proxy 127.0.0.1:$port
+}" >> /Caddyfile
+  unshare -mpf /bin/caddy file-server --root /s$i --listen :$port >/tmp/log$i 2>&1 &
+done
+caddy run --config /Caddyfile >/tmp/log 2>&1 &
+sleep 12
+cat /tmp/log0
+tail -3 /tmp/log
+(
+  while :; do
+    awk '/MemAvailable/{print $2}' /proc/meminfo >> /tmp/mem
+    sleep 0.25
+  done
+) &
+/load
+echo "minimum available KiB"
+sort -n /tmp/mem | head -1
+poweroff -f

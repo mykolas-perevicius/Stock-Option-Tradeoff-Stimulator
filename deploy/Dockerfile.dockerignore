@@ -1,0 +1,14 @@
+**
+!package*.json
+!index.html
+!*.config.js
+!src/**
+!public/**
+!api/ai-interpret.js
+!deploy/server.mjs
+!deploy/Caddyfile
+
+deploy/state
+deploy/backups
+deploy/sites
+deploy/.env

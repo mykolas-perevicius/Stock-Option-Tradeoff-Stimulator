@@ -1,0 +1,33 @@
+name: shared-proxy
+services:
+  gateway:
+    image: ${GATEWAY_IMAGE:-caddy:2-alpine}
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      NO_PROXY: "*"
+      SITE_HOST: ${SITE_HOST:?Set SITE_HOST}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+    volumes:
+      - ./Edgefile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
+      - certs:/data
+      - settings:/config
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-qO", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 30s
+      start_period: 15s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "3"}
+networks:
+  default:
+    external: true
+    name: shared-edge
+
+volumes:
+  certs:
+  settings:
